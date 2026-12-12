@@ -970,11 +970,16 @@ export function onPlanAvailable(plan: TripPlan, map: maplibregl.Map, errorBox?: 
   // A disabled submit can drop keyboard focus to body during the wait.
   // Reveal the completed summary in that case, but never take focus from
   // another field/control the user deliberately reached while waiting.
-  if (document.activeElement === document.body) {
-    const results = panel.querySelector<HTMLElement>('.plan-results');
-    results?.setAttribute('tabindex', '-1');
-    results?.scrollIntoView({ block: 'start' });
-    results?.focus({ preventScroll: true });
+  const results = panel.querySelector<HTMLElement>('.plan-results');
+  if (results) {
+    results.setAttribute('tabindex', '-1');
+    // The plan panel is about five screens tall, so a finished plan used to
+    // complete entirely below the fold: you pressed Plan route and the screen
+    // looked unchanged. Always bring the result into view. Focus follows only
+    // when nothing else holds it, so a keyboard user who moved to another
+    // field while waiting is never yanked away.
+    results.scrollIntoView({ block: 'start' });
+    if (document.activeElement === document.body) results.focus({ preventScroll: true });
   }
 }
 

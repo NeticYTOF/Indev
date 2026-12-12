@@ -79,7 +79,7 @@ export function renderPlanPanel(
         <span class="arrow">→</span>
         <span class="destination">${destinationLabel}</span>
       </div>
-      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · your real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · claim ${safeIntegerText(vehicle?.claimedRangeKm)} km (mfr)` : ''}</div>
+      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · your real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · ${safeIntegerText(vehicle?.claimedRangeKm)} km claimed` : ''}</div>
     </div>
   `);
   results.appendChild(head);
@@ -123,8 +123,12 @@ export function renderPlanPanel(
   const mapsMarkup = !mapsLinks ? '<span class="hint">Google Maps directions unavailable</span>'
     : `<div class="maps-links" aria-label="Google Maps route segments">` +
       mapsLinks.map((link) => {
-        const from = link.startsAtOrigin ? 'Origin' : `charger ${link.firstStop}`;
-        const to = link.endsAtDestination ? 'destination' : `charger ${link.lastStop}`;
+        const placeName = (p: unknown): string | null => {
+          const label = (p as { label?: unknown } | null)?.label;
+          return typeof label === 'string' && label.trim().length > 0 ? label.trim() : null;
+        };
+        const from = link.startsAtOrigin ? (placeName(raw.origin) ?? 'Origin') : `charger ${link.firstStop}`;
+        const to = link.endsAtDestination ? (placeName(raw.destination) ?? 'destination') : `charger ${link.lastStop}`;
         const range = `${from} → ${to}`;
         const prefix = link.total > 1 ? `Part ${link.part} of ${link.total}: ` : '';
         return `<a class="btn btn-ghost" data-variant="outline" data-gmaps href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer">Google Maps directions — ${escapeHtml(prefix + range)}</a>`;
