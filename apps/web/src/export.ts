@@ -172,7 +172,7 @@ export function buildAnimatedExportSvg(plan: TripPlan): string {
 
   <line x1="${padX}" y1="${H - 100}" x2="${W - padX}" y2="${H - 100}" stroke="#34322E" stroke-width="1"/>
   <g class="fade">${statBlocks}</g>
-  <text class="fade" x="${padX}" y="${H - 16}" font-size="11" fill="#88837B">IndEV — planned ${escapeXml(plannedOn)}${plan.status === 'degraded' ? ' · partial coverage' : ''}${plan.source === 'synthetic' ? ' · synthetic schematic, not live geometry' : ''}</text>
+  <text class="fade" x="${padX}" y="${H - 16}" font-size="11" fill="#88837B">IndEV — planned ${escapeXml(plannedOn)}${plan.status === 'degraded' ? ' · partial coverage' : ''}${plan.source === 'synthetic' ? ' · mock plan, schematic map' : ''}</text>
 </svg>`;
 }
 
