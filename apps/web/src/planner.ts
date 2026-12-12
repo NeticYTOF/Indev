@@ -226,6 +226,9 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   let defaultVehicle = 'tata-harrier-ev-75';
   let catalogState: 'loading' | 'ready' | 'unavailable' = 'loading';
   let pendingSavedVehicle: SavedRouteDraft['vehicle'] | null = null;
+  // Show the picker immediately with a loading option; the fetch rebuilds it
+  // with the real catalog. An empty row read as a broken form field.
+  buildVehicleSelect(vehicleRow, [], defaultVehicle, true);
   const addVehicleFallbackNote = (draft: SavedRouteDraft['vehicle'], reason: string): void => {
     const note = document.createElement('li');
     note.textContent = `${reason} Saved vehicle “${draft.label || 'unknown label'}” uses the custom inputs with its stored battery and real-world range; do not infer either from a claim.`;
@@ -531,7 +534,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     return `AI-selective mode: corridor discovery found ${p.candidatesPlanned} unique chargers. ${p.candidatesProcessed} were checked by tool request; remaining work is unknown until the model finishes.`;
   };
 
-  section.appendChild(errorBox);
+  section.insertBefore(errorBox, form);
 
   const loadSavedRoute = (draft: SavedRouteDraft): boolean => {
     if (planInFlight) {
@@ -598,6 +601,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     const searchMode: 'smart' | 'thorough' = detail?.searchMode === 'smart' ? 'smart' : 'thorough';
     if (!origin.hit || !destination.hit) {
       showError(errorBox, 'Pick both a starting point and a destination from the suggestions first.');
+      (origin.hit ? destField.input : originField.input).focus();
       return;
     }
     const aiRequestEl = document.getElementById('ai-request') as HTMLTextAreaElement | null;
@@ -608,6 +612,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       const parsedCap = Number(capRaw);
       if (!Number.isFinite(parsedCap) || parsedCap <= 0) {
         showError(errorBox, 'Maximum charger power must be a positive number, or leave it blank for no limit.');
+        aiBox.querySelector<HTMLInputElement>('[data-ai-max-charger-kw]')?.focus();
         return;
       }
       maxChargerKw = parsedCap;
@@ -615,6 +620,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     const vehicleResult = readVehicleSelection(vehicleRow);
     if (vehicleResult.kind === 'invalid') {
       showError(errorBox, vehicleResult.reason);
+      vehicleRow.querySelector<HTMLElement>('input[data-real-world], select[data-vehicle]')?.focus();
       return;
     }
     // AI runs need a key: the server's own, or one saved on this device.
@@ -1092,7 +1098,7 @@ function readVehicleSelection(vehicleRow: HTMLElement): VehicleSelectionResult {
   return { kind: 'ok', vehicle: { entryId: entry, realWorldRangeKm: rw } };
 }
 
-function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string): void {
+function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string, loading = false): void {
   vehicleRow.innerHTML = '';
 
   const label = el(`<label class="vehicle-label" for="vehicle-select">Vehicle</label>`);
@@ -1118,6 +1124,7 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
     <select class="select" id="vehicle-select" data-vehicle>
       <option value="default">Tata Harrier EV · 75 kWh</option>
       ${options}
+      ${loading ? '<option value="loading" disabled>Loading vehicles…</option>' : ''}
       <option value="custom">Custom vehicle…</option>
     </select>
   `) as unknown as HTMLSelectElement;

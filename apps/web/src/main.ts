@@ -140,6 +140,21 @@ sheetHeader?.addEventListener('pointercancel', endSheetDrag);
 
 const drawer = document.getElementById('trips-drawer') as HTMLElement;
 const tripsButton = document.getElementById('trips-button') as HTMLButtonElement;
+
+// While the saved-trips drawer is open, the planner panel behind it is inert
+// (removed from tab order + AT). Synced from the drawer's hidden class so
+// every open/close path (button, compare launch, open trip, Escape) agrees.
+const tripsDrawerEl = document.getElementById('trips-drawer');
+if (tripsDrawerEl) {
+  const syncPlannerInert = (): void => {
+    planner.toggleAttribute('inert', !tripsDrawerEl.classList.contains('hidden'));
+  };
+  new MutationObserver(syncPlannerInert).observe(tripsDrawerEl, {
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+  syncPlannerInert();
+}
 tripsButton.addEventListener('click', () => {
   if (drawer.classList.contains('hidden')) {
     renderTripsDrawer(drawer, map, plannerController.loadSavedRoute);

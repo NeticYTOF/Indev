@@ -412,10 +412,16 @@ test('drawer keyboard open and close preserves expanded state and focus context'
   await expectClosedWithFocus(owner);
   await owner.focus();
   await owner.press('Enter');
+  // While the drawer is open the planner panel behind it is inert: its
+  // fields cannot take focus, and Escape returns focus to the owner.
+  const panelInert = page.locator('#planner-panel');
+  await expect.poll(() => panelInert.evaluate((el) => el.hasAttribute('inert'))).toBe(true);
   const field = page.getByRole('combobox', { name: 'From', exact: true });
   await field.focus();
+  await expect(field).not.toBeFocused();
   await page.keyboard.press('Escape');
-  await expectClosedWithFocus(field);
+  await expectClosedWithFocus(owner);
+  await expect.poll(() => panelInert.evaluate((el) => el.hasAttribute('inert'))).toBe(false);
 });
 
 for (const [caseName, pair, deleteName, survivors] of [

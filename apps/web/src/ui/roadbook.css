@@ -2319,6 +2319,10 @@ html.theme-switching *::after { transition: none !important; }
 .strip-cell.warn .strip-num { color: var(--warn); }
 .plan-route { overflow-wrap: anywhere; }
 .cc-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Secondary station facts (rating/hours/address/snapshot) sit below the
+   planned-charge facts in weight, still AA contrast. */
+.ss-facts-secondary dd { font-size: 11px; font-weight: 500; color: var(--ink-2); }
+.ss-facts-secondary dt { color: var(--ink-2); }
 .visually-hidden {
   position: absolute;
   width: 1px;

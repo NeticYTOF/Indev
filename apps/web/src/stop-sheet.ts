@@ -196,7 +196,7 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
     `<h3 class="ss-h" id="ss-chargers-title">Chargers</h3>${chargerSection}</section>` +
     (entry.source === 'plan'
       ? `<section class="ss-section ss-station" aria-label="Station">` +
-        `<dl class="ss-facts">` +
+        `<dl class="ss-facts ss-facts-secondary">` +
         `<div><dt>Rating</dt><dd>${rating == null ? 'No rating' : `★ ${Math.round(rating * 10) / 10}${reviews == null ? '' : ` (${Math.round(reviews)})`}`}</dd></div>` +
         `<div><dt>Hours</dt><dd>${escapeHtml(text(s.hours))}${typeof s.openText === 'string' && s.openText.trim() ? ` · ${escapeHtml(s.openText.trim())}` : ''}</dd></div>` +
         `<div class="ss-wide"><dt>Address</dt><dd>${escapeHtml(text(s.address))}${typeof s.city === 'string' && s.city.trim() ? `, ${escapeHtml(s.city.trim())}` : ''}</dd></div>` +
