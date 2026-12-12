@@ -25,7 +25,7 @@ const href = (raw: string): string => safeHttpUrl(raw) ?? raw;
 async function expectLoadedImage(page: import('@playwright/test').Page, id: string, alt: string): Promise<void> {
   const image = imageOf(page);
   await expect(image).toHaveAttribute('src', `/vehicles/${id}.webp`);
-  await expect(image).toHaveAttribute('alt', `${alt} — illustrative vehicle photo.`);
+  await expect(image).toHaveAttribute('alt', `${alt}.`);
   await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 }
 
@@ -34,7 +34,8 @@ test('vehicle photo panel shows the local default before any interaction', async
   await page.goto('/');
   await expectLoadedImage(page, 'tata-harrier-ev-75', 'Tata Harrier EV');
   await expect(selectOf(page)).toHaveValue('default');
-  await expect(panelOf(page)).toContainText('Illustrative vehicle photo; exact model year, trim, colour and wheels may vary.');
+  // The production note was removed on purpose: the panel must not bring it back.
+  await expect(panelOf(page)).not.toContainText('Illustrative vehicle photo');
 });
 
 for (const source of photoSources) {
@@ -48,7 +49,8 @@ for (const source of photoSources) {
     const panel = panelOf(page);
     await expect(panel).toContainText(`Photo: ${source.author}`);
     await expect(panel).toContainText(source.license);
-    await expect(panel).toContainText(source.changes);
+    // Edit notes are production detail; the panel no longer shows them.
+    await expect(panel).not.toContainText('Background removed');
     await expect(panel.getByRole('link', { name: 'Source', exact: true })).toHaveAttribute('href', href(source.sourceUrl));
     await expect(panel.getByRole('link', { name: source.license, exact: true })).toHaveAttribute('href', href(source.licenseUrl));
   });
@@ -75,7 +77,7 @@ for (const id of ['tata-nexon-ev-lr-45', 'mg-windsor-ev-38']) {
     const entry = VEHICLE_CATALOG.find(item => item.id === id)!;
     await selectOf(page).selectOption(id);
     await expect(imageOf(page)).toHaveCount(0);
-    await expect(panelOf(page)).toContainText(`Photo unavailable for ${entry.make} ${entry.model}. No lookalike image is substituted.`);
+    await expect(panelOf(page)).toContainText(`No photo for ${entry.make} ${entry.model}.`);
     await expect(page.locator('#rw-range')).toBeVisible();
     await expect(page.locator('.warn-hint')).toContainText('Required');
   });
@@ -104,7 +106,7 @@ test('stale image errors cannot replace the current photo panel', async ({ page 
   await expect(panelOf(page).locator('img.vehicle-photo-image')).toHaveCount(1);
   await expect(panelOf(page).locator('.vehicle-photo-fallback')).toHaveCount(0);
   await imageOf(page).evaluate(el => el.dispatchEvent(new Event('error', { bubbles: true })));
-  await expect(panelOf(page).locator('.vehicle-photo-fallback')).toContainText('Photo unavailable for MG ZS EV. No lookalike image is substituted.');
+  await expect(panelOf(page).locator('.vehicle-photo-fallback')).toContainText('No photo for MG ZS EV.');
 });
 
 for (const [width, height, maxHeight] of [[1280, 800, 168], [390, 844, 150]] as const) {
