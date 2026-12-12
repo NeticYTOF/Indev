@@ -385,7 +385,7 @@ function statusBanners(data: JourneyBriefingData, includePlanWarnings: boolean):
     banners.push('<div class="banner banner-synthetic">Synthetic data — mock plan, not live charger evidence.</div>');
   }
   if (data.status === 'degraded') {
-    banners.push('<div class="banner banner-warn">Degraded coverage — station or route evidence is incomplete.</div>');
+    banners.push('<div class="banner banner-warn">Some station or route details are missing.</div>');
   }
   const warningMarkup = renderWarningGroupsMarkup(
     includePlanWarnings ? data.warnings : data.localWarnings);

@@ -66,7 +66,7 @@ describe('journey briefing', () => {
     const markup = renderJourneyBriefingMarkup(plan());
     expect(markup).toContain('Journey briefing');
     expect(markup).toContain('Synthetic data');
-    expect(markup).toContain('Degraded coverage');
+    expect(markup).toContain('Some station or route details are missing.');
     expect(markup).toContain('Known evidence warning');
     expect(markup).toContain('Stop &amp; Co');
     expect(markup).toContain('42.7 kWh');

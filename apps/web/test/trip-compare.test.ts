@@ -125,7 +125,7 @@ describe('saved trip comparison model', () => {
     expect(markup).not.toContain(hostile);
     expect(markup).toContain('&lt;img src=x onerror=stationProof&gt;');
     expect(markup).toContain('Synthetic');
-    expect(markup).toContain('Degraded');
+    expect(markup).toContain('Partial');
     const firstColumn = markup.split('<article class="compare-card" data-compare-card="b"')[0] ?? markup;
     const ordinals = [...firstColumn.matchAll(/<span class="compare-stop-order">(\d+)<\/span>/g)]
       .map((match) => match[1]);

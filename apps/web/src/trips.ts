@@ -494,7 +494,7 @@ function renderTripRow(
           · ${escapeHtml(countText)} ${escapeHtml(countLabel)}
           · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}
           ${raw.source === 'synthetic' ? '· <span class="synthetic-note">synthetic</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
-          ${raw.status === 'degraded' ? '· <span class="degraded-note">degraded</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
+          ${raw.status === 'degraded' ? '· <span class="degraded-note">partial coverage</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
         </span>
       </div>
       <div class="trip-actions">
@@ -647,7 +647,7 @@ function renderSavedSummary(
   results.innerHTML = `
     <div class="banners">
       ${raw.source === 'synthetic' ? '<div class="banner banner-synthetic">Mock plan — not live charger data.</div>' : ''}
-      ${raw.status === 'degraded' ? '<div class="banner banner-warn">This plan was saved with partial charger coverage (degraded).</div>' : ''}
+      ${raw.status === 'degraded' ? '<div class="banner banner-warn">This plan was saved with partial charger coverage.</div>' : ''}
       ${mapOmitted ? '<div class="banner banner-warn">Saved route geometry or stop coordinates were invalid or unavailable; no map route was drawn. The saved trip was not changed.</div>' : ''}
       ${stationsKnown ? '' : '<div class="banner banner-warn">Stored stop list is Unknown — this saved trip\'s itinerary is incomplete.</div>'}
       <div class="banner banner-soft">

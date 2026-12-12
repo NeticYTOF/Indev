@@ -324,7 +324,7 @@ function stopMarkup(stop: ComparisonStop, index: number): string {
 function sideMarkup(side: ComparisonSide): string {
   const badges = [
     side.synthetic ? '<span class="status-pill status-pill-synthetic">Synthetic</span>' : '',
-    side.degraded ? '<span class="status-pill status-pill-warn">Degraded</span>' : '',
+    side.degraded ? '<span class="status-pill status-pill-warn">Partial</span>' : '',
   ].join('');
   const routeBadge = side.synthetic ? '' : `<span class="status-pill status-pill-soft">${esc(side.sourceLabel)}</span>`;
   const itinerary = !side.stopsKnown
