@@ -3536,3 +3536,27 @@ body.comparing-trips .panel {
     line-height: 1.3;
   }
 }
+
+
+
+/* --- pass 3: touch reach and attribution clearance --------------------- */
+@media (max-width: 720px) {
+  /* The floating "Plan a route" button sat on top of the map attribution
+     strip; lift it clear so the OSM credit stays readable and tappable. */
+  .sheet-fab {
+    bottom: calc(48px + var(--safe-b));
+  }
+}
+
+@media (pointer: coarse) {
+  /* Map controls shipped at 29px and the charge steppers at 38px, under the
+     40-44px touch floor. */
+  #map .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+  .stepper-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
