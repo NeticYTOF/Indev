@@ -493,7 +493,7 @@ function renderTripRow(
           · ${safeInteger(raw.routeDistanceKm)} km
           · ${escapeHtml(countText)} ${escapeHtml(countLabel)}
           · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}
-          ${raw.source === 'synthetic' ? '· <span class="synthetic-note">synthetic</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
+          ${raw.source === 'synthetic' ? '· <span class="synthetic-note">mock</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
           ${raw.status === 'degraded' ? '· <span class="degraded-note">partial coverage</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
         </span>
       </div>
@@ -653,7 +653,7 @@ function renderSavedSummary(
       <div class="banner banner-soft">
         Saved on ${createdAt}.
         Charger status is never stored — station cards below fetch current
-        details on request (labelled synthetic in mock mode).
+        details on request (mock data is labelled as such).
       </div>
     </div>
     <div class="plan-head">
