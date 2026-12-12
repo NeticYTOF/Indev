@@ -284,12 +284,21 @@ function darkenBasemap(map: maplibregl.Map): void {
     } else if (layer.type === 'fill-extrusion') {
       set(layer.id, 'fill-extrusion-color', '#0e0e0e');
     } else if (layer.type === 'line') {
+      // At corridor scale, keep the reference network behind the route and city names.
+      // Bring road detail back as the user zooms in rather than dropping it entirely.
       if (/water|river|stream|canal/.test(id)) set(layer.id, 'line-color', '#141a20');
-      else if (/boundary|admin|border/.test(id)) set(layer.id, 'line-color', '#333333');
+      else if (/boundary|admin|border/.test(id)) set(layer.id, 'line-color', '#262626');
       else if (/casing|outline/.test(id)) set(layer.id, 'line-color', '#000000');
-      else if (/motorway|trunk/.test(id)) set(layer.id, 'line-color', '#3a3a3a');
-      else if (/primary|secondary/.test(id)) set(layer.id, 'line-color', '#262626');
-      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel|rail|transportation/.test(id)) set(layer.id, 'line-color', '#181818');
+      else if (/motorway|trunk/.test(id)) {
+        set(layer.id, 'line-color', '#303030');
+        set(layer.id, 'line-opacity', ['interpolate', ['linear'], ['zoom'], 4, 0.42, 8, 0.7, 12, 1]);
+      } else if (/primary|secondary/.test(id)) {
+        set(layer.id, 'line-color', '#262626');
+        set(layer.id, 'line-opacity', ['interpolate', ['linear'], ['zoom'], 4, 0.22, 8, 0.58, 12, 1]);
+      } else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel|rail|transportation/.test(id)) {
+        set(layer.id, 'line-color', '#181818');
+        set(layer.id, 'line-opacity', ['interpolate', ['linear'], ['zoom'], 4, 0.16, 8, 0.42, 12, 0.9]);
+      }
     } else if (layer.type === 'symbol') {
       set(layer.id, 'text-color', /place|city|town|capital|state|country/.test(id) ? '#a6a6a1' : '#6e6e69');
       set(layer.id, 'text-halo-color', '#000000');

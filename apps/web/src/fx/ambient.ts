@@ -17,7 +17,7 @@ function deco(cls: string, html = ''): HTMLElement {
 function mountSeam(panel: HTMLElement): void {
   const app = document.getElementById('app');
   if (!app || app.querySelector(':scope > .fxa-seam')) return;
-  const seam = deco('fxa-seam', '<i></i><b></b>');
+  const seam = deco('fxa-seam', '<b></b>');
   app.appendChild(seam);
   let frame = 0;
   const update = (): void => {

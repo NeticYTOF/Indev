@@ -8,24 +8,13 @@
     z-index: 21; pointer-events: none;
     background: rgba(255, 199, 44, .12);
   }
-  .fxa-seam i {
-    position: absolute; left: -1px; width: 3px; height: 120px; top: -120px; border-radius: 3px;
-    background: var(--cap);
-    box-shadow: 0 0 16px 3px rgba(255, 199, 44, .55);
-    animation: fxa-seam 6s cubic-bezier(.6, 0, .4, 1) 2s infinite;
-  }
-  html.is-planning .fxa-seam i { animation-duration: 1.4s; }
-  /* scroll position marker: a small sign that rides the seam */
+  /* Keep a quiet scroll-position marker without an animated seam. */
   .fxa-seam b {
     position: absolute; left: -3px; width: 7px; height: 26px; border-radius: 4px;
     top: calc(var(--fxa-p, 0) * (100% - 26px));
-    background: var(--cap);
-    box-shadow: 0 0 12px rgba(255, 199, 44, .7);
-    transition: top 120ms linear;
-    opacity: .85;
+    background: #666;
   }
 }
-@keyframes fxa-seam { from { top: -120px; } to { top: 100%; } }
 
 /* ============ toasts: springy slide + glow edge ============ */
 .toast {

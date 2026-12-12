@@ -413,18 +413,9 @@ html.boot-on .boot {
   flex: none;
 }
 
-.status-pill .dot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: currentColor;
-  animation: ping 2s var(--ease) infinite;
-}
-
 .status-pill.live {
-  border-color: var(--ok-border);
-  color: var(--ok);
+  border-color: var(--line-2);
+  color: var(--ink-2);
 }
 
 .status-pill.synthetic {

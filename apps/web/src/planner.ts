@@ -83,7 +83,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   `);
   form.appendChild(head);
 
-  const intro = el(`<p class="planner-intro">Fastest route, fewest charging stops, planned over live Statiq chargers.</p>`);
+  const intro = el(`<p class="planner-intro">Plan charging stops for your car and starting charge.</p>`);
   form.appendChild(intro);
 
   const originField = makeSearchField('From', 'Delhi', 'origin', (hit) => {

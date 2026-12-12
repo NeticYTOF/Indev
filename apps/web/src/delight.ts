@@ -12,7 +12,7 @@
  * but no confetti, counters, ripples, magnetism or parallax run.
  */
 import { createMascot, type MascotHandle, type Mood } from './mascot.js';
-import { line, greetingKey, type LineKey } from './voice.js';
+import { line, type LineKey } from './voice.js';
 
 let installed = false;
 let hero: MascotHandle | null = null;
@@ -68,7 +68,6 @@ export function installDelight(): void {
   installConnectivity();
   // Pointer gimmicks (spotlight, ripples, magnets, tilt) were retired in the
   // UI-kit rework: controls answer with colour and a press, nothing more.
-  greet();
 }
 
 /* ------------------------------------------------------------------ */
@@ -100,20 +99,6 @@ function mountDock(): void {
   dock = createMascot(dockEl, { size: '64px', plate: 'EV' });
 }
 
-function greet(): void {
-  let returning = false;
-  try {
-    returning = localStorage.getItem('indeev-met-chhotu') === '1';
-    localStorage.setItem('indeev-met-chhotu', '1');
-  } catch {
-    // storage may be blocked; Chhotu just introduces itself again
-  }
-  const booting = document.documentElement.classList.contains('boot-on');
-  window.setTimeout(() => {
-    hero?.hop();
-    react('cheer', greetingKey(new Date().getHours(), returning), { hold: 1400, force: true });
-  }, booting ? 1700 : 500);
-}
 
 /* ------------------------------------------------------------------ */
 /* Watching the app                                                    */
@@ -578,13 +563,13 @@ function installFieldStates(): void {
   });
 }
 
-const QUICK_ROUTES: ReadonlyArray<readonly [string, string, string]> = [
-  ['Delhi', 'Jaipur', '🏰'],
-  ['Mumbai', 'Pune', '🌧️'],
-  ['Bengaluru', 'Mysuru', '🌴'],
-  ['Chennai', 'Puducherry', '🌊'],
-  ['Delhi', 'Agra', '🕌'],
-  ['Ahmedabad', 'Vadodara', '🪁'],
+const QUICK_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ['Delhi', 'Jaipur'],
+  ['Mumbai', 'Pune'],
+  ['Bengaluru', 'Mysuru'],
+  ['Chennai', 'Puducherry'],
+  ['Delhi', 'Agra'],
+  ['Ahmedabad', 'Vadodara'],
 ];
 
 /**
@@ -597,8 +582,8 @@ function installQuickRoutes(): void {
   if (!routeFields || document.querySelector('.quick-routes')) return;
   const wrap = document.createElement('div');
   wrap.className = 'quick-routes';
-  wrap.innerHTML = `<span class="qr-label" aria-hidden="true">or try a classic</span><div class="qr-row">${QUICK_ROUTES.map(([a, b, e], i) =>
-    `<button type="button" class="qr-chip" style="--qi:${i}" data-from="${a}" data-to="${b}" aria-label="Search ${a} to ${b}"><span aria-hidden="true">${e}</span> ${a} → ${b}</button>`).join('')}</div>`;
+  wrap.innerHTML = `<span class="qr-label">Example routes</span><div class="qr-row">${QUICK_ROUTES.map(([a, b]) =>
+    `<button type="button" class="qr-chip" data-from="${a}" data-to="${b}" aria-label="Search ${a} to ${b}">${a} <span aria-hidden="true">→</span> ${b}</button>`).join('')}</div>`;
   routeFields.after(wrap);
   let pendingTo: string | null = null;
   const fromInput = document.querySelector<HTMLInputElement>('.search-field[data-field="origin"] input');
@@ -612,12 +597,8 @@ function installQuickRoutes(): void {
     const chip = (e.target as Element | null)?.closest<HTMLButtonElement>('.qr-chip');
     if (!chip || !fromInput || !toInput) return;
     if (document.querySelector('.planner-form')?.getAttribute('aria-busy') === 'true') return;
-    chip.classList.remove('pressed');
-    void chip.offsetWidth;
-    chip.classList.add('pressed');
     pendingTo = chip.dataset.to ?? null;
     typeInto(fromInput, chip.dataset.from ?? '');
-    react('cheer', 'quickRoute', { hold: 1200, force: true });
   });
   fromInput?.addEventListener('picked', () => {
     if (!pendingTo || !toInput) return;

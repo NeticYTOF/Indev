@@ -387,8 +387,7 @@ html.is-planning #map .maplibregl-canvas { filter: brightness(.7) saturate(.6); 
 .status-pill {
   font-weight: 600;
   padding: 8px 14px 8px 12px;
-  transition: transform 300ms var(--spring), border-color 200ms ease;
-  animation: pop-in 520ms var(--spring) backwards;
+  animation: none;
 }
 .chip-btn {
   font-weight: 600;
@@ -465,9 +464,9 @@ html.is-planning #map .maplibregl-canvas { filter: brightness(.7) saturate(.6); 
 }
 .planner-form { gap: 24px; padding-top: 24px; }
 
-/* Brand: bigger, chunkier, playful */
+/* Keep the planner wordmark dominant over its milestone glyph. */
 .planner-head { gap: 12px; }
-.brand-mark { width: 30px; height: 39px; animation: cap-wobble 5s ease-in-out 3s infinite; transform-origin: 50% 100%; }
+.planner-head .brand-mark { width: 19px; height: 24px; }
 .brand-name {
   font-family: var(--display);
   font-size: 30px;
@@ -1280,35 +1279,37 @@ html.disco #app { animation: disco 3s linear infinite; }
 
 /* classic-route chips */
 .quick-routes { display: flex; flex-direction: column; gap: 10px; margin-top: -8px; min-width: 0; }
-.qr-label { font: 700 12px/1 var(--display); color: var(--ink-4); padding-left: 44px; }
+.qr-label { font: 600 13px/1.25 var(--display); color: var(--ink-3); padding-left: 44px; }
 .qr-row {
   display: flex;
   gap: 8px;
   overflow-x: auto;
   padding: 2px 28px 6px 44px;
   margin-right: -28px;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  scroll-padding-inline-start: 44px;
   scroll-snap-type: x proximity;
 }
-.qr-row::-webkit-scrollbar { display: none; }
 .qr-chip {
   flex: none;
   scroll-snap-align: start;
   appearance: none;
-  border: 1.5px solid #262626;
+  border: 1px solid var(--line-2);
   background: #000;
   color: var(--ink-2);
   font: 600 13px/1 var(--display);
-  padding: 9px 13px;
-  border-radius: 999px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 300ms var(--spring), border-color 180ms ease, color 180ms ease, background-color 180ms ease;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
 }
 .qr-chip:focus-visible { outline: 2px solid var(--cap); outline-offset: 2px; }
-.qr-chip.pressed { animation: jelly 500ms var(--ease); }
+.qr-chip:active { background: #181818; }
 @media (hover: hover) and (pointer: fine) {
-  .qr-chip:hover { border-color: var(--cap); color: #000; background: var(--cap); transform: translateY(-2px) rotate(-1.5deg); }
+  .qr-chip:hover { border-color: var(--ink-3); color: var(--stone); background: #121212; }
 }
 .planner-form[aria-busy='true'] .qr-chip { opacity: .4; pointer-events: none; }
 
@@ -1322,7 +1323,8 @@ html.disco #app { animation: disco 3s linear infinite; }
 @media (max-width: 720px) {
   .panel.open.sheet-dragging { transform: translateY(var(--drag-y, 0)); transition: none; }
   .sheet-header { touch-action: none; cursor: grab; }
-  .qr-row { margin-right: -20px; padding-right: 20px; }
+  .qr-row { margin-right: 0; padding-right: 0; }
+  .qr-chip { min-height: 44px; }
 }
 
 /* shortcut card */
