@@ -266,6 +266,10 @@ export function renderTripsDrawer(
     list.innerHTML = '';
     const entries = filterAndSortTrips(loadedTrips, searchQuery, sortOrder, { source: sourceFilter, status: statusFilter });
     if (resultCount) resultCount.textContent = `Showing ${entries.length} of ${loadedTrips.length} saved trips.`;
+    // With nothing saved, search, sort and filters describe work nobody can do.
+    // Stay quiet, the same way the compare button does, and leave the empty
+    // state to say what to do next.
+    controls.classList.toggle('hidden', loadedTrips.length === 0);
     if (searchInput) searchInput.disabled = false;
     if (sortSelect) sortSelect.disabled = false;
     if (sourceSelect) sourceSelect.disabled = false;
