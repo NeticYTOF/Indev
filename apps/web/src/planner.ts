@@ -1346,13 +1346,39 @@ function showPlanningError(box: HTMLElement, err: unknown, fallback: string): vo
     renderPlanFailure(box, guidance, message);
     toast(guidance.toast, 'warn', 6000);
   } else {
-    showError(box, message);
+    // A raw server string is not an explanation. Lead with what happened and
+    // keep the technical text as a secondary line instead of the headline.
+    renderUnexpectedFailure(box, message);
   }
 }
 
 /** Structured error box: headline, honest guidance, full server evidence
  *  (coverage counts, attempts, estimate). DOM-built with textContent -
  *  never innerHTML - so server text cannot inject markup. */
+/** Plain headline for failures the planner has no specific guidance for. */
+function renderUnexpectedFailure(box: HTMLElement, serverMessage: string): void {
+  box.replaceChildren();
+  const title = document.createElement('p');
+  title.className = 'error-title';
+  title.textContent = 'The planner could not finish this run';
+  const detail = document.createElement('p');
+  detail.className = 'error-detail';
+  detail.textContent = 'Nothing was saved and no plan was made. Try again in a moment.';
+  // The raw server string is not an explanation a driver can act on, so it
+  // stays available but folded away instead of leading the message.
+  const more = document.createElement('details');
+  more.className = 'error-more';
+  const summary = document.createElement('summary');
+  summary.textContent = 'What the server said';
+  const raw = document.createElement('p');
+  raw.className = 'error-raw';
+  raw.textContent = serverMessage;
+  more.append(summary, raw);
+  box.append(title, detail, more);
+  box.classList.remove('hidden');
+  box.scrollIntoView({ block: 'start' });
+}
+
 function renderPlanFailure(box: HTMLElement, guidance: PlanFailureGuidance, serverMessage: string): void {
   box.replaceChildren();
   const title = document.createElement('p');

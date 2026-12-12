@@ -56,19 +56,19 @@ const CAUSE_GUIDANCE: Record<string, PlanFailureGuidance> = Object.assign(
     auth: {
       title: 'Charger API credentials rejected',
       detail:
-        "The charger API refused this run's credentials (401/403) - the token may be invalid or expired, or the account may lack access to this data. Check the server's STATIQ_API_TOKEN and the account's access first; a retry is only useful after something on that side actually changes.",
+        "The charger API refused this run's credentials (401/403) - the token may be invalid or expired, or the account may lack access to this data. This is on the app's side, not yours - a retry is only useful after something on that side actually changes.",
       toast: 'Plan not determined — charger API credentials rejected. See details.',
     },
     'budget-exhausted': {
       title: 'Run budget exhausted - not throttling',
       detail:
-        'The run used all of its upstream attempts before coverage was complete - every retry counts against the same cap, so a bigger candidate pool is only one possible reason (the attempts/candidates breakdown is in the details below). No verdict was made. Retrying is not guaranteed to succeed; the same cap applies to every run until the operator raises it (INDEV_PLAN_MAX_CALLS).',
+        'The run used all of its upstream attempts before coverage was complete - every retry counts against the same cap, so a bigger candidate pool is only one possible reason (the attempts/candidates breakdown is in the details below). No verdict was made. Retrying is not guaranteed to succeed; the same limit applies to every run until it is raised.',
       toast: 'Plan not determined — run budget exhausted (the API is not throttling). See details.',
     },
     deadline: {
       title: 'Time budget reached',
       detail:
-        "The run exceeded its time budget and was cancelled before the route could be verified - the phase timings in the details below show where it stood. This is not a verdict on the route; the operator can raise the time budget (INDEV_PLAN_DEADLINE_MS).",
+        "The run exceeded its time budget and was cancelled before the route could be verified - the phase timings in the details below show where it stood. This is not a verdict on the route.",
       toast: 'Plan not determined — the run exceeded its time budget. See details.',
     },
     'scan-coverage': {
