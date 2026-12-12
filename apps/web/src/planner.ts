@@ -83,7 +83,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   `);
   form.appendChild(head);
 
-  const intro = el(`<p class="planner-intro">Plan charging stops for your car and starting charge.</p>`);
+  const intro = el(`<p class="planner-intro">Plan charging stops for your car and starting charge level.</p>`);
   form.appendChild(intro);
 
   const originField = makeSearchField('From', 'Delhi', 'origin', (hit) => {
@@ -1028,12 +1028,12 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
   const label = el(`<label class="vehicle-label" for="vehicle-select">Vehicle</label>`);
   const select = el(`
     <select class="select" id="vehicle-select" data-vehicle>
-      <option value="default">Tata Harrier EV (75 kWh) — default</option>
+      <option value="default">Tata Harrier EV · 75 kWh</option>
       ${catalog
         .filter((c) => c.id !== defaultId)
         .map(
           (c) =>
-            `<option value="${c.id}">${c.make} ${c.model} (${c.variantLabel}) — claim ${c.claimedRangeKm} km</option>`,
+            `<option value="${c.id}">${c.make} ${c.model} · ${c.variantLabel}</option>`,
         )
         .join('')}
       <option value="custom">Custom vehicle…</option>
