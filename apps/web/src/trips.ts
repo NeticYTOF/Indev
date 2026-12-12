@@ -269,7 +269,11 @@ export function renderTripsDrawer(
     // With nothing saved, search, sort and filters describe work nobody can do.
     // Stay quiet, the same way the compare button does, and leave the empty
     // state to say what to do next.
-    controls.classList.toggle('hidden', loadedTrips.length === 0);
+    // Only a true first run hides them: with a query or filter still set the
+    // reader is mid-task and needs the controls, and the field they are typing
+    // in must keep focus.
+    const untouched = searchQuery.length === 0 && sourceFilter === 'all' && statusFilter === 'all';
+    controls.classList.toggle('hidden', loadedTrips.length === 0 && untouched);
     if (searchInput) searchInput.disabled = false;
     if (sortSelect) sortSelect.disabled = false;
     if (sourceSelect) sourceSelect.disabled = false;
