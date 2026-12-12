@@ -42,7 +42,7 @@ test(`stop Revalidate recovers from ${failure} failure without duplicate request
   await expect(card.locator('.revalidate-box')).toHaveCount(1);
   await expect(button).toBeEnabled();
   await expect(button).toBeFocused();
-  await expect(card.locator('.revalidate-box')).toContainText('Synthetic station');
+  await expect(card.locator('[data-station-evidence-fetched] [data-station-evidence-result]')).toHaveAttribute('data-evidence-station-id', /^[0-9]+$/);
   await expect(card.locator('.revalidate-box')).toContainText('3 usable CCS2 plugs');
   await expect(card.locator('.revalidate-box')).toContainText('2 free');
   const fetched = card.locator('[data-station-evidence-fetched] [data-station-evidence-result]');

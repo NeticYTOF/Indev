@@ -663,7 +663,7 @@ function renderSavedSummary(
         <span class="destination">${safeText(destination.label)}</span>
       </div>
       <div class="plan-vehicle">
-        ${safeText(vehicle.label)} · your real-world range ${safeNumber(vehicle.realWorldRangeKm) != null ? `${safeInteger(vehicle.realWorldRangeKm)} km` : 'Unknown'} · ${safeNumber(vehicle.claimedRangeKm) != null ? `${safeInteger(vehicle.claimedRangeKm)} km claimed` : 'Unknown'}
+        ${safeText(vehicle.label)} · your real-world range ${safeNumber(vehicle.realWorldRangeKm) != null ? `${safeInteger(vehicle.realWorldRangeKm)} km` : 'Unknown'} · ${safeNumber(vehicle.claimedRangeKm) != null ? `${safeInteger(vehicle.claimedRangeKm)} km claimed` : 'claim Unknown'}
         ${typeof vehicle.realWorldRangeKm !== 'number' && vehicle.realWorldRangeKm != null ? `<span class="legacy-fact"> · legacy stored real-world text: ${safeText(String(vehicle.realWorldRangeKm))} (not a usable range)</span>` : ''}
         ${typeof vehicle.claimedRangeKm !== 'number' && vehicle.claimedRangeKm != null ? `<span class="legacy-fact"> · legacy stored claim text: ${safeText(String(vehicle.claimedRangeKm))} (not a usable claim)</span>` : ''}
       </div>
