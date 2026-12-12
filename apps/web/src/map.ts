@@ -328,33 +328,33 @@ function nightizeBasemap(map: maplibregl.Map): void {
       continue;
     }
     if (layer.type === 'background') {
-      paint(layer.id, 'background-color', '#0F1411');
+      paint(layer.id, 'background-color', '#161616');
     } else if (layer.type === 'fill') {
-      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#14201D');
-      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#151D16');
-      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#131A16');
-      else paint(layer.id, 'fill-color', '#0F1411');
-      paint(layer.id, 'fill-outline-color', 'rgba(44,55,48,0)');
+      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#222222');
+      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#1B1B1B');
+      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#191919');
+      else paint(layer.id, 'fill-color', '#161616');
+      paint(layer.id, 'fill-outline-color', 'rgba(0,0,0,0)');
     } else if (layer.type === 'fill-extrusion') {
       hide(layer.id);
     } else if (layer.type === 'line') {
-      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#1D2E28');
+      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#353535');
       else if (/boundary|admin|border/.test(id)) {
-        paint(layer.id, 'line-color', '#364239');
+        paint(layer.id, 'line-color', '#5A5A5A');
         paint(layer.id, 'line-opacity', 0.65);
-      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#0F1411');
-      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#3A4038');
-      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#2C352E');
-      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#27322B');
-      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#1E2620');
+      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#161616');
+      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#505050');
+      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#3A3A3A');
+      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#333333');
+      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#2B2B2B');
     } else if (layer.type === 'symbol') {
       if (/poi|housenum|building|aeroway|airport|transit|ferry|monument|shield/.test(id)) {
         hide(layer.id);
         continue;
       }
       const place = /place|city|town|capital|state|country|suburb|neighbourhood/.test(id);
-      paint(layer.id, 'text-color', place ? '#D5DED6' : '#8FA095');
-      paint(layer.id, 'text-halo-color', '#0F1411');
+      paint(layer.id, 'text-color', place ? '#DDDDDD' : '#A0A0A0');
+      paint(layer.id, 'text-halo-color', '#161616');
       paint(layer.id, 'text-halo-width', place ? 1.4 : 1);
       paint(layer.id, 'icon-opacity', 0);
     }
@@ -396,25 +396,25 @@ function paperizeBasemap(map: maplibregl.Map): void {
       continue;
     }
     if (layer.type === 'background') {
-      paint(layer.id, 'background-color', '#EDF0EB');
+      paint(layer.id, 'background-color', '#F0F0F0');
     } else if (layer.type === 'fill') {
-      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#D8E2DF');
-      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#E1E8DE');
-      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#E9EDE7');
-      else paint(layer.id, 'fill-color', '#EDF0EB');
-      paint(layer.id, 'fill-outline-color', 'rgba(204,213,205,0)');
+      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#DDDDDD');
+      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#E6E6E6');
+      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#EBEBEB');
+      else paint(layer.id, 'fill-color', '#F0F0F0');
+      paint(layer.id, 'fill-outline-color', 'rgba(0,0,0,0)');
     } else if (layer.type === 'fill-extrusion') {
       hide(layer.id);
     } else if (layer.type === 'line') {
-      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#BECFC9');
+      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#C8C8C8');
       else if (/boundary|admin|border/.test(id)) {
-        paint(layer.id, 'line-color', '#BCC8BF');
+        paint(layer.id, 'line-color', '#BCBCBC');
         paint(layer.id, 'line-opacity', 0.75);
-      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#F7F9F5');
-      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#C9BFAE');
-      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#DAD6CB');
-      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#CBD4CC');
-      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#E4E9E2');
+      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#FAFAFA');
+      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#B8B8B8');
+      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#CBCBCB');
+      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#CCCCCC');
+      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#DFDFDF');
     } else if (layer.type === 'symbol') {
       // Place names are the only type we really want; route numbers and
       // water names are allowed, icons never.
@@ -423,8 +423,8 @@ function paperizeBasemap(map: maplibregl.Map): void {
         continue;
       }
       const place = /place|city|town|capital|state|country|suburb|neighbourhood/.test(id);
-      paint(layer.id, 'text-color', place ? '#35433A' : '#718077');
-      paint(layer.id, 'text-halo-color', '#F7F9F5');
+      paint(layer.id, 'text-color', place ? '#393939' : '#606060');
+      paint(layer.id, 'text-halo-color', '#FAFAFA');
       paint(layer.id, 'text-halo-width', place ? 1.5 : 1.1);
       paint(layer.id, 'icon-opacity', 0);
     }

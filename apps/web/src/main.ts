@@ -13,6 +13,11 @@ import './ui/charge-chart.css';
 // Overpass signage type, square controls and a single highway green.
 import './ui/atlas.css';
 import './ui/roadbook.css';
+import '@fontsource-variable/archivo';
+// The instrument layer: tokens, type, controls and states. Last word on the sheet.
+import './ui/system.css';
+import './ui/screens.css';
+import { initMotion } from './ui/motion.js';
 import { api, type HealthInfo } from './api.js';
 import { createMap, setMapTheme } from './map.js';
 import { renderPlanner } from './planner.js';
@@ -181,3 +186,6 @@ window.addEventListener('keydown', (e) => {
     sheetFab?.focus();
   }
 });
+
+// Microinteractions: progressive enhancement, no framework.
+initMotion();

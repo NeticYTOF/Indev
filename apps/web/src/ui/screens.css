@@ -1,0 +1,982 @@
+/* ============================================================================
+   IndEV - screens layer
+   The rail (route plate, short trips, car gauge, action), the floating cluster
+   and the sheet shell. Layout only; tokens and controls live in system.css.
+   ========================================================================== */
+
+#app { position: relative; height: 100%; background: var(--ground); }
+
+#map { position: absolute; inset: 0 0 0 var(--rail-w); background: var(--map-ground); }
+
+.panel {
+  position: absolute; inset: 0 auto 0 0; width: var(--rail-w);
+  background: var(--ground); border-right: var(--hair) solid var(--line-strong);
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+}
+
+.planner { display: flex; flex-direction: column; min-height: 100%; padding: 0 var(--s-5) var(--s-5); }
+
+.sheet-header { display: none; }
+
+/* Rail head: wordmark, then one sentence that says what the app is. */
+.planner-head {
+  display: flex; align-items: baseline; gap: var(--s-2);
+  padding: var(--s-5) 0 var(--s-4); border-bottom: var(--hair) solid var(--line);
+}
+
+.brand-mark { align-self: center; width: 13px; color: var(--ink); }
+.brand-mark svg { width: 13px; height: 21px; }
+.brand-mark .cap { fill: var(--signal); }
+.brand-name { font-size: var(--t-title); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); }
+.brand-name::after { content: '.'; color: var(--signal); }
+.brand-tag {
+  margin-left: auto; color: var(--ink-3);
+  font-family: var(--font-mono); font-size: var(--t-micro); letter-spacing: 0.01em;
+}
+
+.planner-intro {
+  padding: var(--s-3) 0 var(--s-4); max-width: 36ch;
+  color: var(--ink-2); font-size: var(--t-data); line-height: 1.45;
+}
+
+/* Route plate: two rows hung on one chainage line. */
+.route-fields {
+  position: relative; display: grid; gap: 0;
+  border: var(--hair) solid var(--line-strong); background: var(--sheet);
+}
+
+.search-field {
+  position: relative; display: grid; grid-template-columns: 26px 1fr auto;
+  align-items: center; padding: var(--s-3) var(--s-3) var(--s-3) 0;
+}
+
+.search-field + .search-field { border-top: var(--hair) solid var(--line); }
+
+.search-field::before {
+  content: ''; position: absolute; left: 12px; top: 0; bottom: 0;
+  width: 1px; background: var(--line-strong);
+}
+
+.search-field[data-field='origin']::before { top: 50%; }
+.search-field[data-field='destination']::before { bottom: 50%; }
+
+.search-field:focus-within::before { background: var(--signal); width: 2px; left: 11.5px; }
+
+.search-label {
+  position: absolute; left: var(--s-4); top: var(--s-2); margin: 0;
+  color: var(--ink-3); font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: 0.04em; pointer-events: none;
+}
+
+.search-field:focus-within .search-label { color: var(--signal-ink); }
+
+.search-box { display: contents; }
+
+.search-icon {
+  position: relative; z-index: 1; display: grid; place-items: center;
+  width: 17px; height: 17px; margin-left: 4px; border-radius: 0;
+  background: var(--ink); color: var(--on-black);
+  font-family: var(--font-mono); font-size: 9px; font-weight: 500; line-height: 1;
+}
+
+.search-field[data-field='destination'] .search-icon { background: var(--signal); color: #fff; }
+
+.search-field .input {
+  grid-column: 2; min-height: 24px; padding: 10px 0 0; border: 0;
+  background: transparent; font-size: var(--t-body); font-weight: 500; letter-spacing: -0.005em;
+}
+
+.search-field .input:focus { outline: none; border: 0; }
+
+.search-clear {
+  grid-column: 3; display: grid; place-items: center; width: 22px; height: 22px;
+  margin-right: var(--s-1); padding: 0; border: 0; background: transparent;
+  color: var(--ink-3); cursor: pointer;
+}
+
+.search-clear svg { width: 10px; height: 10px; }
+
+.planner-swap {
+  position: absolute; right: calc(-1 * var(--s-5)); top: calc(50% - 15px); z-index: 3;
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: var(--hair) solid var(--line-strong); border-radius: 0;
+  background: var(--sheet); color: var(--ink-2); cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+
+.planner-swap svg { width: 13px; height: 13px; }
+
+@media (hover: hover) { .planner-swap:hover { color: var(--ink); border-color: var(--ink); } }
+
+.suggestions {
+  position: absolute; left: 0; right: 0; top: calc(100% + 1px); z-index: 40;
+  max-height: 264px; overflow: auto;
+  border: var(--hair) solid var(--line-strong); background: var(--sheet);
+  box-shadow: var(--shadow-pop); transform-origin: top center;
+  animation: panel-in var(--dur-2) var(--ease-out) both;
+}
+
+@keyframes panel-in { from { opacity: 0; transform: scaleY(0.98); } to { opacity: 1; transform: none; } }
+
+/* Short trips: one dense line, hairline separators. */
+.quick-routes { padding: var(--s-4) 0; border-bottom: var(--hair) solid var(--line); }
+
+.qr-label {
+  display: block; margin-bottom: var(--s-2); color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
+}
+
+.qr-row { display: flex; flex-wrap: wrap; gap: 0; align-items: center; }
+
+.qr-chip {
+  padding: 0; border: 0; background: none; color: var(--ink-2);
+  font-size: var(--t-data); font-weight: 450; cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.qr-chip + .qr-chip::before {
+  content: ''; display: inline-block; width: 1px; height: 9px;
+  margin: 0 var(--s-2); background: var(--line-strong); vertical-align: 0;
+}
+
+.qr-chip span { color: var(--ink-3); padding: 0 3px; }
+
+@media (hover: hover) { .qr-chip:hover { color: var(--signal-ink); } }
+
+/* The car: vehicle, photo, gauge. */
+.field-row { display: grid; gap: var(--s-3); padding: var(--s-4) 0; border-bottom: var(--hair) solid var(--line); }
+
+.vehicle { display: grid; gap: var(--s-2); }
+
+.vehicle-label {
+  margin: 0; color: var(--ink-3); font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.04em;
+}
+
+.vehicle .select {
+  min-height: 34px; padding: 0 var(--s-5) 0 0; border: 0;
+  border-bottom: var(--hair) solid var(--line-strong); border-radius: 0;
+  background-color: transparent; font-size: var(--t-body); font-weight: 500;
+  background-position: calc(100% - 8px) calc(50% + 1px), calc(100% - 3px) calc(50% + 1px);
+}
+
+.vehicle-photo-panel { display: grid; grid-template-columns: 104px 1fr; gap: var(--s-3); align-items: center; }
+.vehicle-photo-card { margin: 0; display: contents; }
+
+.vehicle-stage {
+  position: relative; grid-column: 1; height: 62px; display: grid; place-items: center;
+  overflow: hidden; border: var(--hair) solid var(--line); background: var(--sheet);
+}
+
+.vehicle-stage-spot, .vehicle-stage-floor, .vehicle-photo-reflection { display: none; }
+.vehicle-stage-car { width: 100%; transform: none !important; }
+.vehicle-photo-image { width: 100%; height: 62px; object-fit: contain; mix-blend-mode: multiply; }
+
+html[data-theme='night'] .vehicle-photo-image { mix-blend-mode: normal; }
+
+.vehicle-photo-credit {
+  grid-column: 2; display: block; color: var(--ink-3);
+  font-size: 10px; line-height: 1.35; letter-spacing: 0.01em;
+}
+
+.vehicle-photo-credit > * { display: inline; margin: 0; }
+.vehicle-photo-credit > * + *::before { content: ' · '; color: var(--line-strong); }
+.vehicle-photo-link { text-decoration-color: var(--line-strong); }
+
+/* Charge gauge. */
+.soc-row {
+  position: relative; display: grid; grid-template-columns: 1fr auto;
+  gap: var(--s-2) var(--s-3); align-items: end;
+  padding: var(--s-4) 0 var(--s-5); border-bottom: 0;
+}
+
+#soc-label {
+  grid-column: 1; grid-row: 1; color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
+}
+
+.stepper { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: var(--s-2); border: 0; padding: 0; }
+
+.stepper-btn {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: var(--hair) solid var(--line-strong); border-radius: 0; background: transparent;
+  color: var(--ink); font-size: 13px; line-height: 1; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.stepper-btn:active { background: var(--sheet-2); }
+.stepper-btn[disabled] { opacity: 0.35; pointer-events: none; }
+
+.stepper-value {
+  min-width: 4.2ch; text-align: right; font-size: var(--t-poster); font-weight: 600;
+  line-height: 0.9; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; color: var(--ink);
+}
+
+.soc-gauge {
+  grid-column: 1 / -1; grid-row: 2; display: grid;
+  grid-template-columns: repeat(20, 1fr); gap: 2px; height: 18px; margin-top: var(--s-2);
+}
+
+.soc-cell { background: var(--sheet-2); border: 0; transition: background-color var(--dur-2) var(--ease-out); }
+.soc-cell.on { background: var(--signal); }
+.soc-gauge[data-tone='low'] .soc-cell.on { background: var(--danger); }
+
+/* Primary action. */
+.planner-actions { display: grid; gap: var(--s-2); margin-top: auto; padding-top: var(--s-4); }
+
+.planner-go::after {
+  content: ''; width: 7px; height: 7px;
+  border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+  transform: rotate(45deg); box-shadow: none;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+@media (hover: hover) { .planner-go:hover::after { transform: translateX(3px) rotate(45deg); } }
+
+/* Floating cluster over the map. */
+.top-cluster { position: absolute; top: var(--s-4); right: var(--s-4); z-index: 20; display: flex; gap: var(--s-2); }
+
+@media (max-width: 720px) {
+  :root { --rail-w: 100%; }
+  #map { inset: 0 0 46vh 0; }
+  .panel {
+    inset: auto 0 0 0; width: auto; height: 56vh;
+    border-right: 0; border-top: var(--hair) solid var(--line-strong);
+  }
+  .planner { padding: 0 var(--s-4) var(--s-4); }
+  .planner-head { padding-top: var(--s-3); }
+  .planner-swap { right: 0; }
+  .input, .select, .textarea { font-size: 16px; }
+}
+
+/* --- corrections after the first render --------------------------------- */
+
+.search-field .search-icon {
+  position: static;
+  left: auto;
+  top: auto;
+  margin: 0 0 0 4px;
+  transform: none;
+}
+
+.qr-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--s-3);
+}
+
+.qr-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: 5px 0;
+  border-bottom: var(--hair) solid var(--line);
+  text-align: left;
+}
+
+.qr-chip + .qr-chip::before { display: none; }
+.qr-chip:nth-last-child(-n + 2) { border-bottom: 0; }
+.qr-chip span { order: 2; }
+
+.soc-row { grid-template-columns: 1fr auto; align-items: center; row-gap: var(--s-2); }
+#soc-label { grid-column: 1 / -1; grid-row: 1; }
+.stepper { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+.stepper-value { font-size: 44px; }
+.soc-gauge { grid-row: 3; height: 16px; margin-top: 0; }
+
+.vehicle-photo-credit { font-size: 9.5px; line-height: 1.3; color: var(--ink-3); }
+
+.maplibregl-ctrl-group {
+  border-radius: 0;
+  background: var(--sheet);
+  border: var(--hair) solid var(--line-strong);
+  box-shadow: none;
+}
+
+.maplibregl-ctrl-group button { width: 28px; height: 28px; background: transparent; }
+.maplibregl-ctrl-group button + button { border-top: var(--hair) solid var(--line); }
+.maplibregl-ctrl-attrib { font-family: var(--font-mono); font-size: 10px; }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: var(--sheet); border-radius: 0; }
+
+/* A/B tags ride the plate line. */
+.route-fields .search-icon {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  inset: auto !important;
+  float: none !important;
+}
+
+.qr-chip {
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.qr-chip span { order: 0; color: var(--line-strong); }
+
+.maplibregl-ctrl-group { background: var(--sheet) !important; }
+.maplibregl-ctrl-group button { background: transparent !important; }
+.maplibregl-ctrl-group button span { filter: none; }
+.maplibregl-ctrl-icon { filter: none; }
+html[data-theme='night'] .maplibregl-ctrl-icon { filter: invert(1); }
+
+/* Field labels clear the A/B tag on the line. */
+.search-field .search-label { left: 26px; }
+.search-field::before { left: 12.5px; }
+.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-left { display: none; }
+
+/* ============================================================================
+   Results: destination-led head, one ledger line, and the chainage strip.
+   ========================================================================== */
+
+.plan-results {
+  display: block;
+  padding: var(--s-4) var(--s-5) var(--s-6);
+}
+
+.banners { display: grid; gap: var(--s-2); margin-bottom: var(--s-4); }
+
+.plan-results .banner {
+  padding: var(--s-2) var(--s-3);
+  font-size: var(--t-micro);
+  line-height: 1.4;
+}
+
+/* Head ------------------------------------------------------------------- */
+
+.plan-head {
+  position: relative;
+  display: grid;
+  gap: var(--s-1);
+  padding-bottom: var(--s-4);
+}
+
+.plan-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+  font-size: var(--t-data);
+  color: var(--ink-3);
+}
+
+.plan-route .origin { order: 1; }
+.plan-route .arrow { order: 2; color: var(--line-strong); }
+.plan-route .destination {
+  order: 3;
+  flex-basis: 100%;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: var(--t-display);
+  line-height: var(--lh-display);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  font-variation-settings: 'wdth' 94;
+  text-wrap: balance;
+}
+
+.plan-vehicle {
+  order: 4;
+  margin-top: var(--s-1);
+  color: var(--ink-2);
+  font-size: var(--t-data);
+}
+
+.plan-edit {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: var(--t-micro);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.plan-edit svg { width: 12px; height: 12px; }
+@media (hover: hover) { .plan-edit:hover { color: var(--signal-ink); } }
+
+/* Ledger ----------------------------------------------------------------- */
+
+.trip-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: var(--hair) solid var(--line-strong);
+  border-bottom: var(--hair) solid var(--line-strong);
+}
+
+.strip-cell {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: var(--s-3) var(--s-3) var(--s-3) 0;
+  border-right: var(--hair) solid var(--line);
+}
+
+.strip-cell:nth-child(3n) { border-right: 0; padding-right: 0; }
+.strip-cell:nth-child(n + 4) { border-top: var(--hair) solid var(--line); }
+
+.strip-num {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  color: var(--ink);
+  font-size: var(--t-title);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.strip-label {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.strip-cell.accent .strip-num { color: var(--signal-ink); }
+
+/* Actions as text, separated by hairlines. */
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  padding: var(--s-3) 0;
+  border-bottom: var(--hair) solid var(--line);
+}
+
+.plan-actions .btn {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--t-micro);
+  font-family: var(--font-mono);
+  letter-spacing: 0.01em;
+}
+
+.plan-actions .btn + .btn::before,
+.plan-actions .maps-links::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 9px;
+  margin: 0 var(--s-2);
+  background: var(--line-strong);
+  vertical-align: -1px;
+}
+
+.plan-actions .maps-links { display: inline; }
+
+@media (hover: hover) {
+  .plan-actions .btn:hover { color: var(--ink); background: none; }
+}
+
+/* Chainage strip --------------------------------------------------------- */
+
+.cc {
+  margin-top: var(--s-4);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.cc-head {
+  display: grid;
+  gap: var(--s-1);
+  padding-bottom: var(--s-2);
+}
+
+.cc-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--t-data);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.cc-sub { color: var(--ink-3); font-size: 10px; line-height: 1.35; max-width: 40ch; }
+
+.cc-readout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  order: -1;
+}
+
+.cc-read-soc {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  color: var(--signal-ink);
+  font-size: var(--t-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.cc-read-soc i { font-style: normal; font-family: var(--font-mono); font-size: 11px; }
+
+.cc-read-km { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+.cc-read-where { display: none; }
+
+.cc-plot {
+  position: relative;
+  padding-top: var(--s-2);
+  border-top: var(--hair) solid var(--line-strong);
+}
+
+.cc-plot svg { width: 100%; height: auto; overflow: visible; }
+
+.cc-grid line { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.cc-area { display: none; }
+.cc-line { fill: none; stroke: var(--signal); stroke-width: 1.6; stroke-linejoin: round; }
+.cc-yaxis text,
+.cc-xaxis text {
+  fill: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+.cc-xaxis .cc-x-end { fill: var(--ink-2); }
+.cc-stop { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
+.cc-stop[data-kind='leave'] { fill: var(--signal); stroke: var(--signal); }
+.cc-cursor-line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.cc-cursor-dot { fill: var(--ink); }
+
+.cc-plot:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; }
+
+/* The briefing is reference material, not a second result: quiet it down. */
+.journey-briefing { margin-top: var(--s-5); padding-top: var(--s-4); border-top: var(--hair) solid var(--line); }
+.journey-briefing h3 { font-size: var(--t-data); font-weight: 600; }
+.journey-briefing h4 { margin-top: var(--s-3); font-size: var(--t-micro); font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); letter-spacing: 0.03em; }
+.briefing-summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-2) var(--s-3); margin: var(--s-3) 0 0; }
+.briefing-summary dt { color: var(--ink-3); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.02em; }
+.briefing-summary dd { margin: 0; font-size: var(--t-data); font-weight: 500; font-variant-numeric: tabular-nums; }
+.journey-legs, .journey-battery-profile { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.journey-leg { display: grid; gap: 1px; padding: var(--s-2) 0; border-bottom: var(--hair) solid var(--line); }
+.journey-leg-place { font-size: var(--t-data); }
+.journey-leg-distance { color: var(--ink-2); font-family: var(--font-mono); font-size: 10px; }
+.journey-leg-eta { color: var(--ink-3); font-size: 10px; }
+.briefing-meter { display: block; height: 3px; background: var(--sheet-2); }
+.briefing-meter-fill { display: block; height: 100%; background: var(--signal); }
+
+/* Route line follows the sheet, not the old green. */
+:root, html[data-theme='paper'] {
+  --route: var(--ink);
+  --route-casing: var(--sheet);
+}
+
+html[data-theme='night'] {
+  --route: var(--signal);
+  --route-casing: #0b0d0c;
+}
+
+/* Results actions are text, not blocks. */
+.plan-actions .btn[data-variant='outline'],
+.plan-actions a.btn {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+}
+
+.plan-actions { gap: 2px 0; }
+.plan-actions .btn:first-child::before { display: none; }
+.maps-links { display: block; flex-basis: 100%; }
+
+/* Let the axis labels breathe. */
+.cc-plot { overflow: visible; }
+.cc-plot svg { padding-bottom: 6px; }
+
+/* Every action in the results rail is a text action. */
+.plan-actions .btn,
+.plan-actions a.btn,
+.plan-actions .btn[data-variant],
+.plan-actions .btn.btn-ghost,
+.plan-actions .btn.btn-primary {
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--t-micro) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em !important;
+}
+
+.plan-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 0 var(--s-2) !important;
+}
+
+.plan-actions > * + *::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 9px;
+  margin-right: var(--s-2);
+  background: var(--line-strong);
+  vertical-align: -1px;
+}
+
+.maps-links::before { display: none !important; }
+.maps-links { flex-basis: 100%; margin-top: 4px; }
+
+/* Axis labels sit under the plot, not inside the crop. */
+.cc-plot { padding-bottom: 14px; }
+.cc-plot svg { overflow: visible; }
+
+.plan-actions .btn { width: auto !important; flex: 0 0 auto !important; }
+
+.cc, .cc-plot { overflow: visible !important; }
+.cc-plot { padding-bottom: 20px; }
+
+/* The mock-data warning appears once at the top; the briefing does not repeat it. */
+.journey-briefing .banners { display: none; }
+
+/* ============================================================================
+   Motion hooks and map markers. Transform/opacity only.
+   ========================================================================== */
+
+.soc-cell.cell-tick { animation: cell-tick var(--dur-3) var(--ease-out); }
+
+@keyframes cell-tick {
+  0% { transform: scaleY(0.62); }
+  55% { transform: scaleY(1.06); }
+  100% { transform: scaleY(1); }
+}
+
+.swap-ghost { will-change: transform; }
+
+.suggestions { position: relative; }
+
+.sg-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 0;
+  background: var(--signal-soft);
+  border-left: 2px solid var(--signal);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur-1) var(--ease-snap),
+    height var(--dur-1) var(--ease-snap),
+    opacity var(--dur-2) var(--ease-out);
+}
+
+.suggestions > [role='option'] { position: relative; z-index: 1; background: none !important; }
+
+.cc-plot.is-drawing .cc-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: trace-draw var(--dur-4) var(--ease-out) forwards;
+}
+
+@keyframes trace-draw { to { stroke-dashoffset: 0; } }
+
+.cc-plot.is-drawing .cc-stop {
+  animation: stop-arrive var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(140ms + var(--i, 0) * 90ms);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes stop-arrive {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.plan-results.is-entering .plan-route .destination,
+.plan-results.is-entering .trip-strip { animation: enter var(--dur-3) var(--ease-out) both; }
+
+.plan-results.is-entering .trip-strip { animation-delay: 60ms; }
+
+/* Map markers: square tags on the sheet, no beacons, no green anywhere. */
+.pin-stem, .pin-ground, .stop-marker-orbit, .stop-marker-ping { display: none; }
+.pin, .stop-marker { display: block; }
+
+.pin-orb {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-bottom: 2px;
+  border: 1px solid var(--sheet);
+  background: var(--ink);
+  color: var(--on-black);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.pin-destination .pin-orb { background: var(--signal); color: #fff; margin-bottom: 12px; }
+
+.stop-marker-core {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--sheet);
+  background: var(--signal);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.stop-marker.is-interactive { cursor: pointer; }
+.stop-marker.is-interactive:focus-visible .stop-marker-core { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* The save action is a text action like the rest. */
+.plan-actions [data-save],
+.plan-actions .btn:first-child {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  width: auto !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  background: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--t-micro) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer;
+}
+
+/* Nothing clips the axis labels. */
+.cc, .cc-plot, .cc-plot svg { overflow: visible !important; height: auto !important; }
+.cc-plot { padding-bottom: 24px !important; }
+
+/* Save action: plain text, no decoration, no inherited box. */
+.plan-actions [data-save] {
+  display: inline-flex;
+  align-items: center;
+  width: auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--t-micro) !important;
+  font-weight: 500 !important;
+  line-height: 1.3 !important;
+  letter-spacing: 0.01em !important;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+
+/* Lift the km labels into the plot's viewport. */
+.cc-xaxis text { transform: translateY(-7px); }
+.cc-plot svg { display: block; overflow: visible; }
+
+/* roadbook.css scopes with #planner-panel, so match it to win. */
+#planner-panel .plan-actions > [data-save] {
+  display: inline-flex;
+  align-items: center;
+  width: auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--t-micro) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+
+#planner-panel .plan-actions > [data-save]:hover { background: none !important; color: var(--signal-ink) !important; }
+
+/* Chart geometry, scoped past roadbook's ID rules. */
+#planner-panel .cc,
+#planner-panel .cc-plot,
+#planner-panel .cc-plot svg {
+  overflow: visible !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+#planner-panel .cc-plot { padding-bottom: 26px !important; }
+#planner-panel .cc-xaxis text { transform: translateY(-9px); }
+
+/* Axis labels: readable, below the rule, inside the plot's padding. */
+#planner-panel .cc-xaxis text {
+  transform: translateY(2px);
+  fill: var(--ink-3);
+  font-size: 10px;
+}
+
+#planner-panel .cc-plot { padding-bottom: 30px !important; }
+#planner-panel .cc-yaxis text { fill: var(--ink-3); font-size: 10px; }
+
+/* Endpoint flags use ink. Numbered charge stops use the signal color. */
+#map .pin.pin-origin .pin-orb {
+  background: var(--black);
+  color: var(--on-black);
+  border-color: var(--sheet);
+}
+#map .pin.pin-destination .pin-orb {
+  background: var(--black);
+  color: var(--on-black);
+  border-color: var(--sheet);
+  margin-bottom: 0;
+  translate: 0 -16px;
+}
+#map .pin.pin-destination .pin-stem {
+  display: block;
+  position: absolute;
+  inset: auto auto 0 calc(50% - 0.5px);
+  height: 16px;
+  width: 1px;
+  background: var(--black);
+  animation: none;
+  opacity: 1;
+}
+#map .stop-marker .stop-marker-core {
+  background: var(--signal-ink);
+  color: var(--sheet);
+  border-color: var(--sheet);
+}
+#map .leg-pill-dot { background: var(--ink-3); }
+
+/* Saved trips are an index, not another stack of cards. */
+#trips-drawer {
+  position: fixed;
+  inset: 72px 16px auto auto;
+  width: min(478px, calc(100vw - 32px));
+  max-height: calc(100dvh - 88px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 14%);
+}
+#trips-drawer .drawer-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: start;
+  justify-content: space-between;
+  padding: 18px 20px 12px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+}
+#trips-drawer .drawer-head h2 { font-size: 24px; font-weight: 600; letter-spacing: -.035em; }
+#trips-drawer .drawer-head-actions { display: flex; gap: 4px; padding: 0; }
+#trips-drawer .compare-selection-status,
+#trips-drawer .trip-list-result-count { font: 13px / 1.45 var(--font-ui); color: var(--ink-2); }
+#trips-drawer .trip-list-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+  background: none;
+  padding: 12px 20px 16px;
+  align-items: end;
+}
+#trips-drawer .trip-search-label,
+#trips-drawer .trip-search,
+#trips-drawer .trip-list-result-count { grid-column: 1 / -1; }
+#trips-drawer .trip-search-label,
+#trips-drawer .trip-sort-label {
+  display: block;
+  font: 13px / 1.3 var(--font-ui);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+#trips-drawer .trip-sort-label { margin-bottom: 4px; }
+#trips-drawer .trip-filter { display: block; min-width: 0; grid-column: auto; }
+#trips-drawer .trip-search,
+#trips-drawer .trip-sort { font-family: var(--font-ui); color: var(--ink); }
+#trips-drawer .trip-sort { min-height: 36px; padding-left: 7px; font-size: 13px; }
+#trips-drawer .trip-list { padding: 0 20px 20px; }
+#trips-drawer .trip-list > .hint { padding: 20px 0 0; font-size: 14px; color: var(--ink-2); }
+#trips-drawer .trip-row { padding: 14px 0; border: 0; border-bottom: 1px solid var(--line); background: none; }
+#trips-drawer .trip-main { flex: 1 1 100%; min-width: 0; }
+#trips-drawer .trip-name { font-family: var(--font-ui); font-size: 16px; color: var(--ink); }
+#trips-drawer .trip-sub { font-family: var(--font-ui); color: var(--ink-2); font-size: 13px; }
+#trips-drawer .trip-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 3px 5px; }
+#trips-drawer .trip-thumb { background: var(--ground); color: var(--ink-3); }
+#trips-drawer .trip-thumb polyline { stroke: var(--ink); }
+#trips-drawer .trip-thumb .thumb-a { fill: var(--ink); }
+#trips-drawer .trip-thumb .thumb-b { fill: var(--signal); }
+#trips-drawer .btn { font-family: var(--font-ui); letter-spacing: 0; text-transform: none; }
+#trips-drawer [aria-pressed='true'][data-compare-toggle] { color: var(--signal-ink); background: var(--signal-soft); }
+@media (max-width: 720px) {
+  #trips-drawer { inset: max(60px, env(safe-area-inset-top)) 0 0; max-height: none; width: 100%; }
+  #trips-drawer .drawer-head { align-items: center; }
+  #trips-drawer .trip-sort { font-size: 16px; }
+  #trips-drawer .btn { min-height: 44px; }
+}
+
+/* Planner typography and battery readout, independent of the old theme. */
+#planner-panel .planner-head .brand-mark .cap { fill: var(--signal); }
+#planner-panel .search-field[data-field='destination'] .search-icon {
+  color: var(--sheet);
+  background: var(--signal-ink);
+}
+#planner-panel .qr-label,
+#planner-panel .strip-label,
+#planner-panel .cc-title {
+  text-transform: none;
+  font: 500 13px / 1.35 var(--font-ui);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+#planner-panel .soc-row { border: 0; border-bottom: 1px solid var(--line); background: none; padding: 14px 0; }
+#planner-panel .soc-row .stepper { border: 0; padding: 0; }
+#planner-panel .soc-row .stepper-btn { width: 36px; height: 36px; }
+#planner-panel .soc-gauge { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
+#planner-panel .soc-gauge .soc-cell { border: 0; background: var(--sheet-2); }
+#planner-panel .soc-gauge .soc-cell.on { background: var(--signal); }
+#planner-panel .soc-gauge[data-tone='low'] .soc-cell.on { background: var(--danger); }
+#planner-panel .planner-go::after { content: '→'; width: auto; height: auto; border: 0; background: none; box-shadow: none; transform: none; }
+#planner-panel .planner-go:hover::after { transform: translateX(3px); }
+#planner-panel .unit, #planner-panel .cc-read-soc i { color: var(--ink-2); }
+@media (max-width: 720px) {
+  #planner-panel .soc-row .stepper-btn { width: 44px; height: 44px; }
+}

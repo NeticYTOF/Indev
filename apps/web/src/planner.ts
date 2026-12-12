@@ -96,7 +96,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   `);
   form.appendChild(head);
 
-  const intro = el(`<p class="planner-intro">The quickest charger-to-charger route, planned around your real range.</p>`);
+  const intro = el(`<p class="planner-intro">Pick the cities, then set the charge you expect to leave with.</p>`);
   form.appendChild(intro);
 
   const originField = makeSearchField('From', 'Start city, e.g. Delhi', 'origin', (hit) => {
@@ -301,7 +301,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         <span class="stepper-value" aria-live="polite">100%</span>
         <button type="button" class="stepper-btn" data-step="5" aria-label="Increase charge">＋</button>
       </div>
-      <div class="soc-gauge" aria-hidden="true">${'<span class="soc-cell"></span>'.repeat(10)}</div>
+      <div class="soc-gauge" aria-hidden="true">${'<span class="soc-cell"></span>'.repeat(20)}</div>
     </div>
   `);
   form.appendChild(socRow);
@@ -309,17 +309,10 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const socGauge = socRow.querySelector<HTMLElement>('.soc-gauge');
   const renderSoc = (): void => {
     socValue.textContent = `${startSoc}%`;
-    // Ten battery cells: each is 10%, a trailing 5% lights half a cell.
+    // One cell per five percentage points, matching the stepper.
+    const lit = Math.floor(startSoc / 5);
     socGauge?.querySelectorAll<HTMLElement>('.soc-cell').forEach((cell, i) => {
-      const level = startSoc - i * 10;
-      const wasOn = cell.classList.contains('on');
-      cell.classList.toggle('on', level >= 10);
-      cell.classList.toggle('half', level > 0 && level < 10);
-      if (!wasOn && level >= 10) {
-        cell.classList.remove('bump');
-        void cell.offsetWidth;
-        cell.classList.add('bump');
-      }
+      cell.classList.toggle('on', i < lit);
     });
     if (socGauge) socGauge.dataset.tone = startSoc >= 45 ? 'high' : startSoc >= 20 ? 'mid' : 'low';
     socRow.querySelectorAll<HTMLButtonElement>('.stepper-btn').forEach((b) => {
