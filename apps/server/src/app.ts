@@ -477,7 +477,7 @@ async function runLiveAiPlan(
     const failure = err instanceof PlanningError
       ? err
       : new PlanningError(
-          err instanceof Error ? err.message : 'The selective run did not determine a certified plan.',
+          planningFailureMessage(err),
           'not_determined',
           aiFailed ? 'ai-provider' : undefined,
         );
@@ -512,6 +512,17 @@ async function runLiveAiPlan(
 const JOB_RUN_BUDGET: PlanRunBudget = { deadlineMs: 30 * 60_000, maxUpstreamCalls: 1500 };
 const JOB_MAX_ACTIVE = 1;
 const JOB_MAX_RETAINED = 20;
+/**
+ * Only an authored message may reach the client. A SelectiveRunError is built
+ * by our own run code; any other exception can carry upstream text or request
+ * data, so it is replaced with a fixed sentence.
+ */
+export function planningFailureMessage(err: unknown): string {
+  return err instanceof SelectiveRunError
+    ? err.message
+    : 'The selective run did not determine a certified plan.';
+}
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const allowedWebOrigins = new Set(deps.allowedWebOrigins ?? DEFAULT_ALLOWED_WEB_ORIGINS);

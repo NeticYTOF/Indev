@@ -3,7 +3,8 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, type AppDeps } from '../src/app.js';
+import { createApp, planningFailureMessage, type AppDeps } from '../src/app.js';
+import { SelectiveRunError } from '../src/selective-run.js';
 import { toolFixture } from './ai-tool-fixture.js';
 import {
   CountersStore,
@@ -126,6 +127,18 @@ describe('GET /api/health', () => {
     const body = await res.json();
     expect(body.plan.warnings.some((warning: string) => warning.includes('not added to the saved running count'))).toBe(true);
     expect(audit).toEqual([mock ? 'ok:0' : 'ok:17']);
+  });
+
+  it('only forwards an authored run message, never an arbitrary error string', () => {
+    const secret = 'SYNTHETIC-SECRET-12345';
+    expect(planningFailureMessage(new Error(`upstream exploded token=${secret}`))).toBe(
+      'The selective run did not determine a certified plan.',
+    );
+    expect(planningFailureMessage(`raw string ${secret}`)).toBe(
+      'The selective run did not determine a certified plan.',
+    );
+    const authored = new SelectiveRunError('Every corridor sample failed.', { samplesOk: 0, samplesFailed: 4 } as never);
+    expect(planningFailureMessage(authored)).toBe('Every corridor sample failed.');
   });
 
   it('reports ok with the running chargers-seen count', async () => {
