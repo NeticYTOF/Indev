@@ -65,7 +65,7 @@ describe('journey briefing', () => {
   it('includes every stop and prominent evidence labels in screen and export markup', () => {
     const markup = renderJourneyBriefingMarkup(plan());
     expect(markup).toContain('Journey briefing');
-    expect(markup).toContain('Synthetic data');
+    expect(markup).toContain('Mock plan');
     expect(markup).toContain('Some station or route details are missing.');
     expect(markup).toContain('Known evidence warning');
     expect(markup).toContain('Stop &amp; Co');

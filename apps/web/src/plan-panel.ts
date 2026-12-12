@@ -56,7 +56,7 @@ export function renderPlanPanel(
   // ---- banners ----
   const banners = el('<div class="banners"></div>');
   if (raw.source === 'synthetic') {
-    banners.appendChild(el('<div class="banner banner-synthetic">Synthetic data — this plan comes from mock mode, not live chargers.</div>'));
+    banners.appendChild(el('<div class="banner banner-synthetic">Mock plan — not live charger data.</div>'));
   }
   if (raw.status === 'degraded') {
     banners.appendChild(el('<div class="banner banner-warn">Coverage incomplete: some route samples or station evidence could not be verified. Treat charger coverage as partial.</div>'));
@@ -390,7 +390,7 @@ function renderStopCard(stop: unknown, index: number, legIn: LegInfo | null = nu
             <span class="meta fetched">Status fetched ${escapeHtml(formatDateTime(fetchedAt))}</span>
           </div>
           ${uncertaintyChips(s, inventoryKnown)}
-          ${s.synthetic === true ? '<div class="synthetic-flag">Synthetic station (mock data)</div>' : ''}
+          ${s.synthetic === true ? '<div class="synthetic-flag">Mock station</div>' : ''}
           <div class="stop-chargers">
             <span class="stop-chargers-title">Chargers here</span>
             ${renderChargerList(s, typeof selectedId === 'number' && Number.isSafeInteger(selectedId) ? selectedId : null, { compact: true })}

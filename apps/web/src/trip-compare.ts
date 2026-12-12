@@ -196,7 +196,7 @@ function sideFrom(trip: unknown, slot: 'A' | 'B'): ComparisonSide {
     destinationLabel: text(read(record(read(raw, 'destination')), 'label')),
     origin: coordinate(read(raw, 'origin')),
     destination: coordinate(read(raw, 'destination')),
-    sourceLabel: source === 'synthetic' ? 'Synthetic (mock)'
+    sourceLabel: source === 'synthetic' ? 'Mock'
       : source === 'live' ? 'Live-sourced plan'
         : 'Provenance Unknown',
     synthetic: source === 'synthetic',
@@ -323,7 +323,7 @@ function stopMarkup(stop: ComparisonStop, index: number): string {
 
 function sideMarkup(side: ComparisonSide): string {
   const badges = [
-    side.synthetic ? '<span class="status-pill status-pill-synthetic">Synthetic</span>' : '',
+    side.synthetic ? '<span class="status-pill status-pill-synthetic">Mock</span>' : '',
     side.degraded ? '<span class="status-pill status-pill-warn">Partial</span>' : '',
   ].join('');
   const routeBadge = side.synthetic ? '' : `<span class="status-pill status-pill-soft">${esc(side.sourceLabel)}</span>`;

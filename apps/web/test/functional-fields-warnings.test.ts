@@ -104,7 +104,7 @@ describe('functional recorded fields and warning presentation', () => {
     const snapshot = [...(plan.warnings as unknown[])];
     const embedded = renderJourneyBriefingMarkup(plan, { includePlanWarnings: false });
     expect(embedded).toContain('Some station or route details are missing.');
-    expect(embedded).toContain('Synthetic data');
+    expect(embedded).toContain('Mock plan');
     expect(embedded).not.toContain('Chosen stop problem');
     const standalone = buildJourneyBriefingHtml(plan);
     expect(standalone).toContain('Chosen stop problem');

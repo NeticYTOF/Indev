@@ -37,7 +37,7 @@ test('export keeps both long endpoints and vehicle provenance within its card', 
   expect(visible).toContain('Indira Gandhi');
   expect(visible).toContain('Chhatrapati Shivaji');
   expect(visible).toContain('… → ');
-  expect(await page.locator('svg > text').nth(1).evaluate(el => Array.from(el.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join(''))).toContain('SYNTHETIC DATA (MOCK)');
+  expect(await page.locator('svg > text').nth(1).evaluate(el => Array.from(el.childNodes).filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join(''))).toContain('MOCK PLAN — NOT LIVE CHARGER DATA');
   const bounds = await page.locator('svg > text').evaluateAll(nodes => nodes.slice(0, 2).map(n => {
     const b = (n as SVGGraphicsElement).getBBox();
     return { x: b.x, right: b.x + b.width };

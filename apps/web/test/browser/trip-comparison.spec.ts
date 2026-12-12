@@ -86,7 +86,7 @@ test('two saved trips can be compared without mutating or fetching new data', as
   await expect(deltaRow('Total time').locator('.compare-delta')).toHaveText('+1 h 5 min');
   await expect(deltaRow('Known cost').locator('.compare-delta')).toHaveText('+Rs. 180');
   await expect(deltaRow('Destination charge').locator('.compare-delta')).toHaveText('+6 pp');
-  await expect(workspace).toContainText('Synthetic');
+  await expect(workspace).toContainText('Mock');
   await expect(workspace).toContainText('Partial');
   await expect(workspace).toContainText('No automatic best route');
   await page.getByRole('button', { name: 'Swap A and B', exact: true }).click();

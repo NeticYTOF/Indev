@@ -29,6 +29,6 @@ for (const health of ['pending', 'failed']) {
       await expect(page.locator('.plan-busy')).toBeHidden();
       await page.screenshot({ path: test.info().outputPath('unknown-mode.png') });
     } finally { releaseHealth(); releasePlan(); }
-    await expect(page.locator('.plan-results')).toContainText('Synthetic data');
+    await expect(page.locator('.plan-results')).toContainText('Mock plan');
   });
 }

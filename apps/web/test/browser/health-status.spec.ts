@@ -16,7 +16,7 @@ test('a failed health check does not claim the whole responding server is offlin
     await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();
   }
   await page.locator('.planner-go').click();
-  await expect(page.locator('.plan-results')).toContainText('Synthetic data');
+  await expect(page.locator('.plan-results')).toContainText('Mock plan');
   await expect(page.locator('.server-offline')).not.toContainText('Server offline');
   await page.screenshot({ path: test.info().outputPath('health-unavailable.png') });
 });

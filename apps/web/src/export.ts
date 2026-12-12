@@ -130,10 +130,10 @@ export function buildAnimatedExportSvg(plan: TripPlan): string {
   const routeTitle = `${shortLabel(plan.origin.label, 36)} → ${shortLabel(plan.destination.label, 36)}`;
   const fullVehicleLine = (
     plan.vehicle.label + (plan.vehicle.realWorldRangeKm ? ` · real-world ${plan.vehicle.realWorldRangeKm} km` : '')
-  ) + (plan.source === 'synthetic' ? ' · SYNTHETIC DATA (MOCK) — SCHEMATIC GEOMETRY' : '');
+  ) + (plan.source === 'synthetic' ? ' · MOCK PLAN — NOT LIVE CHARGER DATA · SCHEMATIC MAP' : '');
   const vehicleLine = shortLabel(plan.vehicle.label, 48)
     + (plan.vehicle.realWorldRangeKm ? ` · real-world ${plan.vehicle.realWorldRangeKm} km` : '')
-    + (plan.source === 'synthetic' ? ' · SYNTHETIC DATA (MOCK) — SCHEMATIC GEOMETRY' : '');
+    + (plan.source === 'synthetic' ? ' · MOCK PLAN — NOT LIVE CHARGER DATA · SCHEMATIC MAP' : '');
 
   const plannedOn = typeof plan.createdAt === 'string' && Number.isFinite(Date.parse(plan.createdAt))
     ? new Date(plan.createdAt).toLocaleDateString('en-IN')

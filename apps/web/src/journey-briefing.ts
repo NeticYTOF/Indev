@@ -382,7 +382,7 @@ function batteryMeter(point: JourneyBatteryPoint): string {
 function statusBanners(data: JourneyBriefingData, includePlanWarnings: boolean): string {
   const banners: string[] = [];
   if (data.source === 'synthetic') {
-    banners.push('<div class="banner banner-synthetic">Synthetic data — mock plan, not live charger evidence.</div>');
+    banners.push('<div class="banner banner-synthetic">Mock plan — not live charger evidence.</div>');
   }
   if (data.status === 'degraded') {
     banners.push('<div class="banner banner-warn">Some station or route details are missing.</div>');

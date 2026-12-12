@@ -81,7 +81,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     const briefing = page.locator('[data-journey-briefing]');
     await expect(briefing).toBeVisible();
     await expect(briefing).toContainText('Journey briefing');
-    await expect(briefing).toContainText('Synthetic data');
+    await expect(briefing).toContainText('Mock plan');
     await expect(briefing.locator('.journey-leg')).toHaveCount(plan.stops.length + 1);
     await expect(briefing.locator('.journey-leg').first()).toContainText(plan.origin.label);
     await expect(briefing.locator('.journey-leg').last()).toContainText(plan.destination.label);
@@ -199,7 +199,7 @@ test('downloadable itinerary is standalone, labelled, and complete', async ({ pa
     expect(html).toContain('Unknown');
   }
   expect(html).toContain(`${Math.round(plan.totals.distanceKm)} km`);
-  expect(html).toContain('Synthetic data');
+  expect(html).toContain('Mock plan');
   if (plan.warnings.length > 0) expect(html).toContain(escaped(plan.warnings[0]!));
   expect(html).not.toContain('gradient');
 
