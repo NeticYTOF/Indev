@@ -97,7 +97,7 @@ function evidenceMarkup(evidence: StationEvidence): string {
     : '';
   return `<div class="evidence-summary" data-station-evidence-result data-evidence-station-id="${concise(evidence.stationId)}">` +
     `<div class="banners">` +
-    `${evidence.synthetic ? '<div class="banner banner-synthetic">Synthetic station — fixed sample, not live charger data.</div>' : ''}` +
+    `${evidence.synthetic ? '<div class="banner banner-synthetic">Mock station — sample data, not live charger data.</div>' : ''}` +
     `${evidence.sourceKind === 'fetched' && evidence.provenance === 'retained'
       ? '<div class="banner banner-warn">Provenance: this response is marked retained or non-live.</div>'
       : evidence.sourceKind === 'fetched' && evidence.provenance === 'unknown'
@@ -122,13 +122,14 @@ function evidenceMarkup(evidence: StationEvidence): string {
     `<div><dt>Hours</dt><dd>${named(evidence.hours)} ${evidence.openText == null ? '' : `· ${escapeHtml(evidence.openText)}`}</dd></div>` +
     `</dl>` +
     `<div class="chips">` +
-    `<span class="chip">${concise(c.usable)} usable CCS2 plugs</span>` +
-    `<span class="chip">${concise(c.free)} free</span>` +
-    `<span class="chip">${concise(c.occupied)} occupied</span>` +
+    // Only claim a plug count we actually have. Three "Unknown" chips in a row
+    // tell the reader nothing and read as a broken card.
+    `${c.usable != null ? `<span class="chip">${concise(c.usable)} usable CCS2 plugs</span>` : ''}` +
+    `${c.free != null ? `<span class="chip">${concise(c.free)} free</span>` : ''}` +
+    `${c.occupied != null ? `<span class="chip">${concise(c.occupied)} occupied</span>` : ''}` +
     `${c.faulted != null && c.faulted > 0 ? '<span class="chip chip-bad">Faulted plugs</span>' : ''}` +
     `${c.uncertain != null && c.uncertain > 0 ? '<span class="chip chip-uncertain">Uncertain status</span>' : ''}` +
     `${evidence.hasContradiction ? '<span class="chip chip-uncertain">Contradictory status</span>' : ''}` +
-    `${evidence.synthetic ? '<span class="chip chip-synthetic">Synthetic</span>' : ''}` +
     `</div>` +
     `<ul class="evidence-chargers">${evidence.chargers.map(chargerMarkup).join('') ||
       (evidence.chargersMissing
@@ -219,7 +220,7 @@ function plannedEvidenceMarkup(options: EvidencePanelOptions): string {
   const snapshot = evidence && hasChargerData
     ? `<div class="evidence-station"><strong>Planned charger snapshot</strong>${evidenceMarkup(evidence)}</div>`
     : `<div class="evidence-station">` +
-      `${evidence?.synthetic ? '<div class="banner banner-synthetic">Synthetic planned station — fixed sample, not live charger data.</div>' : ''}` +
+      `${evidence?.synthetic ? '<div class="banner banner-synthetic">Mock planned station — sample data, not live charger data.</div>' : ''}` +
       `${emptySnapshot}</div>`;
   const links = options.includeLinks === false ? '' : `<div class="evidence-links">` +
     `${directions ? `<a class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" href="${escapeHtml(directions)}" target="_blank" rel="noreferrer">Directions</a>` : '<span class="hint">Directions unavailable</span>'}` +

@@ -164,12 +164,13 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
   const price = num(stop.estPriceInr);
   const chargerSection = entry.source === 'plan'
     ? renderChargerList(s, selectedId)
-    : '<p class="charger-list-empty">This saved trip stores planned charging facts, not a charger list. Fetch live status to see chargers.</p>';
+    : '<p class="charger-list-empty">This saved trip stores planned charging facts, not a charger list. Check live status to see chargers.</p>';
 
   return `<header class="ss-head">` +
     `<div class="ss-kicker"><span class="ss-step">Stop ${entry.index + 1} of ${entry.total}</span>` +
     `${entry.source === 'plan' ? `<span class="stop-brand brand-${brand}">${escapeHtml(brandLabel)}</span>` : ''}` +
-    `${s.synthetic === true ? '<span class="chip chip-synthetic">Synthetic</span>' : ''}</div>` +
+    `${s.synthetic === true ? '<span class="chip chip-synthetic">Mock</span>' : ''}` +
+    `</div>` +
     `<h2 class="ss-title" id="stop-sheet-title" tabindex="-1">${escapeHtml(name)}</h2>` +
     `<button type="button" class="ss-close" data-ss-close aria-label="Close charger details"><span aria-hidden="true"></span></button>` +
     `</header>` +
@@ -216,7 +217,7 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
     `</div>` +
     `${directions ? `<a class="btn btn-compact" data-variant="secondary" data-size="sm" href="${escapeHtml(directions)}" target="_blank" rel="noreferrer">Directions</a>` : ''}` +
     `${page ? `<a class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" href="${escapeHtml(page)}" target="_blank" rel="noreferrer">Station page</a>` : ''}` +
-    `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-fetch${stationId == null ? ' disabled aria-label="Fetch live status unavailable — station id Unknown"' : ''}>Fetch live status</button>` +
+    `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-fetch${stationId == null ? ' disabled aria-label="Fetch live status unavailable — station id Unknown"' : ''}>Check live status</button>` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-show>Show in list</button>` +
     `</footer>`;
 }
