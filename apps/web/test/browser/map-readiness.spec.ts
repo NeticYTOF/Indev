@@ -13,7 +13,7 @@ async function plan(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Plan route', exact: true }).click();
   expect((await complete).ok()).toBe(true);
   await expect(page.locator('.plan-results')).toBeVisible();
-  await expect(page.locator('.plan-results')).toContainText('Synthetic');
+  await expect(page.locator('.plan-results')).toContainText('Mock plan');
   await expect(page.locator('.error-box')).toBeHidden();
 }
 
