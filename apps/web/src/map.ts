@@ -102,6 +102,13 @@ export function createMap(container: HTMLElement): maplibregl.Map {
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-left');
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'bottom-left');
+  // The basemap style references sprite images its sheet no longer ships
+  // ("circle-11" among them). MapLibre paints a placeholder rounded rectangle
+  // for each missing icon, which reads as a grey blob floating over the map.
+  // Hand it a transparent 1x1 image instead, so a missing icon renders nothing.
+  map.setMissingStyleImageResolver((id) => {
+    if (!map.hasImage(id)) map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
+  });
   return map;
 }
 
