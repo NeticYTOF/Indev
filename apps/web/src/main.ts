@@ -35,6 +35,16 @@ installMotion();
 const map = createMap(document.getElementById('map') as HTMLElement);
 
 
+// The mode badge is gone from the UI, but a failed health check still has to
+// tell the user something: silently swallowing it hides a dead server.
+void (async () => {
+  try {
+    await api.health();
+  } catch {
+    toast('Server status unavailable — the health check failed.', 'warn');
+  }
+})();
+
 const planner = document.getElementById('planner-panel') as HTMLElement;
 const plannerController = renderPlanner(planner, map);
 // Decorative mascot + motion layer; reads the rendered DOM, never owns it.
