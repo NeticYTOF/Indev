@@ -1393,10 +1393,44 @@ function mockGeocode(q: string) {
     { name: 'Delhi', label: 'Delhi, India', lat: 28.6139, lon: 77.209, city: 'Delhi', state: 'Delhi', country: 'India' },
     { name: 'Jaipur', label: 'Jaipur, Rajasthan, India', lat: 26.9124, lon: 75.7873, city: 'Jaipur', state: 'Rajasthan', country: 'India' },
     { name: 'Mumbai', label: 'Mumbai, Maharashtra, India', lat: 19.076, lon: 72.8777, city: 'Mumbai', state: 'Maharashtra', country: 'India' },
+    { name: 'Pune', label: 'Pune, Maharashtra, India', lat: 18.5204, lon: 73.8567, city: 'Pune', state: 'Maharashtra', country: 'India' },
+    { name: 'Agra', label: 'Agra, Uttar Pradesh, India', lat: 27.1767, lon: 78.0081, city: 'Agra', state: 'Uttar Pradesh', country: 'India' },
     { name: 'Prayagraj', label: 'Prayagraj, Uttar Pradesh, India', lat: 25.4381, lon: 81.8338, city: 'Prayagraj', state: 'Uttar Pradesh', country: 'India' },
+    { name: 'Bengaluru', label: 'Bengaluru, Karnataka, India', lat: 12.9716, lon: 77.5946, city: 'Bengaluru', state: 'Karnataka', country: 'India' },
+    { name: 'Mysuru', label: 'Mysuru, Karnataka, India', lat: 12.2958, lon: 76.6394, city: 'Mysuru', state: 'Karnataka', country: 'India' },
+    { name: 'Chennai', label: 'Chennai, Tamil Nadu, India', lat: 13.0827, lon: 80.2707, city: 'Chennai', state: 'Tamil Nadu', country: 'India' },
+    { name: 'Puducherry', label: 'Puducherry, India', lat: 11.9416, lon: 79.8083, city: 'Puducherry', state: 'Puducherry', country: 'India' },
+    { name: 'Coimbatore', label: 'Coimbatore, Tamil Nadu, India', lat: 11.0168, lon: 76.9558, city: 'Coimbatore', state: 'Tamil Nadu', country: 'India' },
+    { name: 'Ahmedabad', label: 'Ahmedabad, Gujarat, India', lat: 23.0225, lon: 72.5714, city: 'Ahmedabad', state: 'Gujarat', country: 'India' },
+    { name: 'Vadodara', label: 'Vadodara, Gujarat, India', lat: 22.3072, lon: 73.1812, city: 'Vadodara', state: 'Gujarat', country: 'India' },
+    { name: 'Surat', label: 'Surat, Gujarat, India', lat: 21.1702, lon: 72.8311, city: 'Surat', state: 'Gujarat', country: 'India' },
+    { name: 'Hyderabad', label: 'Hyderabad, Telangana, India', lat: 17.385, lon: 78.4867, city: 'Hyderabad', state: 'Telangana', country: 'India' },
+    { name: 'Nagpur', label: 'Nagpur, Maharashtra, India', lat: 21.1458, lon: 79.0882, city: 'Nagpur', state: 'Maharashtra', country: 'India' },
+    { name: 'Indore', label: 'Indore, Madhya Pradesh, India', lat: 22.7196, lon: 75.8577, city: 'Indore', state: 'Madhya Pradesh', country: 'India' },
+    { name: 'Bhopal', label: 'Bhopal, Madhya Pradesh, India', lat: 23.2599, lon: 77.4126, city: 'Bhopal', state: 'Madhya Pradesh', country: 'India' },
+    { name: 'Lucknow', label: 'Lucknow, Uttar Pradesh, India', lat: 26.8467, lon: 80.9462, city: 'Lucknow', state: 'Uttar Pradesh', country: 'India' },
+    { name: 'Varanasi', label: 'Varanasi, Uttar Pradesh, India', lat: 25.3176, lon: 82.9739, city: 'Varanasi', state: 'Uttar Pradesh', country: 'India' },
+    { name: 'Udaipur', label: 'Udaipur, Rajasthan, India', lat: 24.5854, lon: 73.7125, city: 'Udaipur', state: 'Rajasthan', country: 'India' },
+    { name: 'Jodhpur', label: 'Jodhpur, Rajasthan, India', lat: 26.2389, lon: 73.0243, city: 'Jodhpur', state: 'Rajasthan', country: 'India' },
+    { name: 'Kolkata', label: 'Kolkata, West Bengal, India', lat: 22.5726, lon: 88.3639, city: 'Kolkata', state: 'West Bengal', country: 'India' },
+    { name: 'Chandigarh', label: 'Chandigarh, India', lat: 30.7333, lon: 76.7794, city: 'Chandigarh', state: 'Chandigarh', country: 'India' },
+    { name: 'Amritsar', label: 'Amritsar, Punjab, India', lat: 31.634, lon: 74.8723, city: 'Amritsar', state: 'Punjab', country: 'India' },
+    { name: 'Dehradun', label: 'Dehradun, Uttarakhand, India', lat: 30.3165, lon: 78.0322, city: 'Dehradun', state: 'Uttarakhand', country: 'India' },
+    { name: 'Shimla', label: 'Shimla, Himachal Pradesh, India', lat: 31.1048, lon: 77.1734, city: 'Shimla', state: 'Himachal Pradesh', country: 'India' },
+    { name: 'Kochi', label: 'Kochi, Kerala, India', lat: 9.9312, lon: 76.2673, city: 'Kochi', state: 'Kerala', country: 'India' },
+    { name: 'Visakhapatnam', label: 'Visakhapatnam, Andhra Pradesh, India', lat: 17.6868, lon: 83.2185, city: 'Visakhapatnam', state: 'Andhra Pradesh', country: 'India' },
+    { name: 'Patna', label: 'Patna, Bihar, India', lat: 25.5941, lon: 85.1376, city: 'Patna', state: 'Bihar', country: 'India' },
+    { name: 'Guwahati', label: 'Guwahati, Assam, India', lat: 26.1445, lon: 91.7362, city: 'Guwahati', state: 'Assam', country: 'India' },
   ];
   const needle = q.trim().toLowerCase();
-  return places.filter((p) => p.name.toLowerCase().includes(needle) || p.label.toLowerCase().includes(needle));
+  if (!needle) return [];
+  // Prefix match on the town name or on any word of the label. A plain
+  // substring match made "Agra" resolve to Prayagraj - a geocoder must never
+  // hand back a different city from the one typed.
+  return places.filter((p) =>
+    p.name.toLowerCase().startsWith(needle) ||
+    p.label.toLowerCase().split(/[\s,]+/).some((word) => word.startsWith(needle)),
+  );
 }
 
 function mockPlan(

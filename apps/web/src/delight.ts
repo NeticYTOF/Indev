@@ -61,7 +61,6 @@ export function installDelight(): void {
   watchApp();
   installEasterEggs();
   installFieldStates();
-  installQuickRoutes();
   installGaugeDrag();
   installSheetDrag();
   installShortcuts();
@@ -563,53 +562,6 @@ function installFieldStates(): void {
   });
 }
 
-const QUICK_ROUTES: ReadonlyArray<readonly [string, string]> = [
-  ['Delhi', 'Jaipur'],
-  ['Mumbai', 'Pune'],
-  ['Bengaluru', 'Mysuru'],
-  ['Chennai', 'Puducherry'],
-  ['Delhi', 'Agra'],
-  ['Ahmedabad', 'Vadodara'],
-];
-
-/**
- * One-tap classic routes. They only TYPE town names into the real search
- * fields; the user still confirms exact places from the suggestions, so
- * no coordinates are ever invented here.
- */
-function installQuickRoutes(): void {
-  const routeFields = document.querySelector('.route-fields');
-  if (!routeFields || document.querySelector('.quick-routes')) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'quick-routes';
-  wrap.innerHTML = `<span class="qr-label">Example routes</span><div class="qr-row">${QUICK_ROUTES.map(([a, b]) =>
-    `<button type="button" class="qr-chip" data-from="${a}" data-to="${b}" aria-label="Search ${a} to ${b}">${a} <span aria-hidden="true">→</span> ${b}</button>`).join('')}</div>`;
-  routeFields.after(wrap);
-  let pendingTo: string | null = null;
-  const fromInput = document.querySelector<HTMLInputElement>('.search-field[data-field="origin"] input');
-  const toInput = document.querySelector<HTMLInputElement>('.search-field[data-field="destination"] input');
-  const typeInto = (input: HTMLInputElement, value: string): void => {
-    input.focus();
-    input.value = value;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  wrap.addEventListener('click', (e) => {
-    const chip = (e.target as Element | null)?.closest<HTMLButtonElement>('.qr-chip');
-    if (!chip || !fromInput || !toInput) return;
-    if (document.querySelector('.planner-form')?.getAttribute('aria-busy') === 'true') return;
-    pendingTo = chip.dataset.to ?? null;
-    typeInto(fromInput, chip.dataset.from ?? '');
-  });
-  fromInput?.addEventListener('picked', () => {
-    if (!pendingTo || !toInput) return;
-    const next = pendingTo;
-    pendingTo = null;
-    window.setTimeout(() => typeInto(toInput, next), 260);
-  });
-  fromInput?.addEventListener('input', (e) => {
-    if (e.isTrusted) pendingTo = null; // the user took over typing
-  });
-}
 
 /** Tap or drag across the battery cells: drives the real stepper buttons. */
 function installGaugeDrag(): void {

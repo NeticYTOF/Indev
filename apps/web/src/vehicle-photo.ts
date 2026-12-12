@@ -62,7 +62,7 @@ export function renderVehiclePhoto(container: HTMLElement, id: string | null, la
   if (!source) {
     fallback(container, id === 'custom'
       ? 'Your custom vehicle — no vehicle image is used.'
-      : `Photo unavailable for ${label}. No lookalike image is substituted.`);
+      : `No photo for ${label}.`);
     return;
   }
 
@@ -75,12 +75,12 @@ export function renderVehiclePhoto(container: HTMLElement, id: string | null, la
   for (const node of stage.children) (node as HTMLElement).setAttribute('aria-hidden', 'true');
   const image = element('img', 'vehicle-photo-image');
   image.src = source.src;
-  image.alt = `${source.alt} — illustrative vehicle photo.`;
+  image.alt = `${source.alt}.`;
   image.loading = 'lazy';
   image.decoding = 'async';
   image.addEventListener('error', () => {
     if (!figure.isConnected || figure.parentElement !== container || !figure.contains(image)) return;
-    fallback(container, `Photo unavailable for ${label}. No lookalike image is substituted.`);
+    fallback(container, `No photo for ${label}.`);
   });
   const reflection = element('img', 'vehicle-photo-reflection');
   reflection.src = source.src;
@@ -105,14 +105,11 @@ export function renderVehiclePhoto(container: HTMLElement, id: string | null, la
   figure.appendChild(stage);
 
   const caption = element('figcaption', 'vehicle-photo-credit');
-  caption.appendChild(element('span', 'vehicle-photo-disclaimer',
-    'Illustrative vehicle photo; exact model year, trim, colour and wheels may vary.'));
   const sourceLink = creditLink('Source', source.sourceUrl);
   const licenseLink = creditLink(source.license, source.licenseUrl);
   caption.appendChild(element('span', '', `Photo: ${source.author}`));
   if (sourceLink) caption.appendChild(sourceLink);
   if (licenseLink) caption.appendChild(licenseLink);
-  caption.appendChild(element('span', '', source.changes));
   figure.appendChild(caption);
   container.replaceChildren(figure);
 }

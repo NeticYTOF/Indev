@@ -34,23 +34,6 @@ import { toast } from './toast.js';
 installMotion();
 const map = createMap(document.getElementById('map') as HTMLElement);
 
-// Mode badge (top cluster): the synthetic-data label is always visible in
-// mock mode, over the map.
-void (async () => {
-  try {
-    const health: HealthInfo = await api.health();
-    const badge = document.getElementById('health-badge');
-    if (badge) {
-      badge.classList.remove('hidden');
-      badge.classList.add(health.mock ? 'synthetic' : 'live');
-      badge.innerHTML = health.mock
-        ? '<span class="dot"></span> Synthetic data — mock mode'
-        : '<span class="dot"></span> Live charger data';
-    }
-  } catch {
-    toast('Server status unavailable — the health check failed.', 'warn');
-  }
-})();
 
 const planner = document.getElementById('planner-panel') as HTMLElement;
 const plannerController = renderPlanner(planner, map);

@@ -3497,3 +3497,42 @@ body.comparing-trips .panel {
     page-break-inside: avoid;
   }
 }
+
+
+/* --- polish pass 2026-12-13 ------------------------------------------- */
+/* Keep the primary action reachable while the plan form scrolls: the CTA sat
+   at y=1146 in a 900px panel, so the button was below the fold on laptops. */
+.planner-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  padding: 12px 0 10px;
+  background: linear-gradient(to top, var(--surface-1) 70%, rgba(0, 0, 0, 0));
+}
+
+/* The swap control must not sit under an open suggestion list. */
+.route-fields:has(.suggestions:not(.hidden)) .planner-swap {
+  opacity: 0;
+  pointer-events: none;
+}
+.route-fields .planner-swap {
+  transition: opacity 160ms ease, color 200ms ease, border-color 200ms ease,
+    transform 420ms var(--spring);
+}
+
+/* The vehicle card is a caption, not a paragraph. Its photo plus four lines of
+   licence text was the single biggest reason the CTA fell off the screen. */
+.vehicle-photo-image { max-height: 104px; }
+.vehicle-photo-credit { font-size: 10.5px; }
+
+@media (max-width: 720px) {
+  /* The mock-mode pill clipped mid-word: a flex child can never show an
+     ellipsis, so let it wrap instead. */
+  .status-pill {
+    max-width: 140px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.3;
+  }
+}

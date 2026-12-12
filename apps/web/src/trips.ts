@@ -289,13 +289,18 @@ export function renderTripsDrawer(
   const updateSelection = (announcement?: string): void => {
     updateHiddenSelectionNotice();
     const count = selected.size;
+    // With nothing saved, "0 of 2 trips selected" and a disabled compare
+    // button describe a comparison nobody can start. Stay quiet until there
+    // is something to compare.
+    const nothingSaved = loadedTrips.length === 0;
     if (status) {
+      status.hidden = nothingSaved;
       status.textContent = `Compare selected (${count}/2)`;
       status.disabled = count !== 2;
     }
     if (selectionStatus) {
-      selectionStatus.textContent = announcement ??
-        (count === 2 ? 'Two trips selected. Compare them or remove one.' : `${count} of 2 trips selected.`);
+      selectionStatus.textContent = nothingSaved ? '' : (announcement ??
+        (count === 2 ? 'Two trips selected. Compare them or remove one.' : `${count} of 2 trips selected.`));
     }
     list.querySelectorAll<HTMLButtonElement>('[data-compare-toggle]').forEach((button) => {
       const index = Number(button.dataset.compareIndex);
