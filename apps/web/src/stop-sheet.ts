@@ -255,7 +255,7 @@ function ensureSheet(): HTMLElement {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') { event.preventDefault(); closeStopSheet(); return; }
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeStopSheet(); return; }
   const target = event.target as HTMLElement | null;
   if (target?.closest('input, textarea, select, a')) return;
   if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }

@@ -769,7 +769,7 @@ html[data-theme='night'] .vehicle-photo-image {
 
 .plan-vehicle {
   margin: 7px 0 0;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 460;
@@ -787,7 +787,7 @@ html[data-theme='night'] .vehicle-photo-image {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-family: var(--sans);
   font-size: 11.5px;
   font-weight: 520;
@@ -1374,6 +1374,9 @@ html[data-theme='night'] .vehicle-photo-image {
   padding: 16px 18px 12px;
   border-bottom: 1px solid var(--line-strong);
   background: var(--paper-2);
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
 .drawer-head h2 {
@@ -1669,13 +1672,13 @@ html[data-theme='night'] .vehicle-photo-image {
   font-weight: 620;
   letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .cc-sub {
   max-width: 27ch;
   margin: 5px 0 0;
-  color: var(--ink-4);
+  color: var(--ink-2);
   font-family: var(--sans);
   font-size: 11px;
   line-height: 1.45;
@@ -1707,7 +1710,7 @@ html[data-theme='night'] .vehicle-photo-image {
 
 .cc-read-where {
   max-width: 24ch;
-  color: var(--ink-4);
+  color: var(--ink-2);
   font-family: var(--sans);
   font-size: 10px;
 }
@@ -2039,6 +2042,7 @@ html[data-theme='night'] .vehicle-photo-image {
     padding: 7px 0 0;
     border-radius: 0;
     background: var(--paper);
+    touch-action: none;
   }
 
   .sheet-handle {
@@ -2089,7 +2093,9 @@ html[data-theme='night'] .vehicle-photo-image {
   }
 
   .planner-go { height: 48px; min-height: 48px; }
-  .planner-thorough { height: 38px; }
+  .planner-thorough { min-height: 44px; }
+  .plan-edit { min-height: 44px; padding: 4px 10px; }
+  .ss-close { width: 44px; height: 44px; }
 
   .plan-results {
     padding: 20px 18px 32px;
@@ -2210,7 +2216,7 @@ html[data-theme='night'] .vehicle-photo-image {
 
 /* Destination leads the results head; the origin is context, not a co-headline. */
 .plan-route .origin {
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: 13px;
   font-weight: 520;
   letter-spacing: 0;
@@ -2265,7 +2271,20 @@ html[data-theme='night'] .vehicle-photo-image {
 .compare-card, .compare-difference, .compare-context {
   background: var(--paper-2);
   border-radius: 0;
+  font-variant-numeric: tabular-nums;
 }
+.compare-workspace .hint { color: var(--ink-2); }
+/* Theme swap flips colors in one frame; transitions resume after (better-motion). */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after { transition: none !important; }
+/* The workspace lives in the 448px rail; the legacy ≥1100px 3-column grid
+   shredded card text. Stack A / differences / B in one column. */
+.compare-grid { grid-template-columns: minmax(0, 1fr); }
+/* Slot chips: A ink-on-paper as a tag, B paper-on-green. Legacy --stone
+   remapped to --ink left the A letter black-on-black. */
+[data-compare-card='a'] .compare-slot { background: var(--ink); color: var(--paper); }
+[data-compare-card='b'] .compare-slot { background: var(--accent); color: var(--paper); }
 .charger-selected-tag {
   background: transparent;
   border-radius: 0;
@@ -2276,3 +2295,38 @@ html[data-theme='night'] .vehicle-photo-image {
   font-size: 9px;
 }
 .ss-leg-node { border-radius: 0; font-size: 9px; }
+
+/* Saved-trip route trace: the saved geometry drawn small, square-framed. */
+.trip-thumb {
+  float: left;
+  width: 64px;
+  height: 40px;
+  margin: 2px 10px 4px 0;
+  border: 1px solid var(--line);
+  background: var(--paper-3);
+}
+.trip-thumb polyline {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.trip-thumb .thumb-a { fill: var(--ink-2); }
+.trip-thumb .thumb-b { fill: var(--accent); }
+
+/* Usability pass: low-arrival warning in the trip strip, long place labels
+   wrap instead of pushing the strip, screen-reader-only live text. */
+.strip-cell.warn .strip-num { color: var(--warn); }
+.plan-route { overflow-wrap: anywhere; }
+.cc-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

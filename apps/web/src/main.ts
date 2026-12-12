@@ -48,7 +48,11 @@ function paintTheme(mode: ThemeMode, syncMap = false): void {
 paintTheme(themeMode);
 themeToggle?.addEventListener('click', () => {
   const next: ThemeMode = themeMode === 'night' ? 'paper' : 'night';
+  // Suppress every transition for the swap frame so colors flip, not smear.
+  document.documentElement.classList.add('theme-switching');
   paintTheme(next, true);
+  void document.documentElement.offsetHeight;
+  requestAnimationFrame(() => document.documentElement.classList.remove('theme-switching'));
   try { localStorage.setItem(THEME_KEY, next); } catch { /* storage can be unavailable */ }
 });
 
@@ -108,6 +112,31 @@ sheetFab?.addEventListener('click', () => {
   const firstField = planner.querySelector<HTMLElement>('input, select, textarea');
   (firstField ?? planner).focus();
 });
+
+// Mobile sheet drag: pull the header down past 90px to dismiss (same target
+// as the chevron button); smaller pulls snap back. Pointer-capture keeps the
+// gesture single-pointer; the button itself never starts a drag.
+const sheetHeader = planner.querySelector<HTMLElement>('.sheet-header');
+let sheetDragStartY: number | null = null;
+sheetHeader?.addEventListener('pointerdown', (e) => {
+  if (!isMobile() || !planner.classList.contains('open')) return;
+  if ((e.target as Element).closest('button')) return;
+  sheetDragStartY = e.clientY;
+  sheetHeader.setPointerCapture(e.pointerId);
+});
+sheetHeader?.addEventListener('pointermove', (e) => {
+  if (sheetDragStartY == null) return;
+  planner.style.setProperty('--drag-y', `${Math.max(0, e.clientY - sheetDragStartY)}px`);
+});
+const endSheetDrag = (e: PointerEvent): void => {
+  if (sheetDragStartY == null) return;
+  const dy = e.clientY - sheetDragStartY;
+  sheetDragStartY = null;
+  planner.style.removeProperty('--drag-y');
+  if (dy > 90) planner.querySelector<HTMLButtonElement>('.sheet-dismiss')?.click();
+};
+sheetHeader?.addEventListener('pointerup', endSheetDrag);
+sheetHeader?.addEventListener('pointercancel', endSheetDrag);
 
 const drawer = document.getElementById('trips-drawer') as HTMLElement;
 const tripsButton = document.getElementById('trips-button') as HTMLButtonElement;

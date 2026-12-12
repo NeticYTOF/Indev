@@ -99,10 +99,10 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const intro = el(`<p class="planner-intro">The quickest charger-to-charger route, planned around your real range.</p>`);
   form.appendChild(intro);
 
-  const originField = makeSearchField('From', 'Delhi', 'origin', (hit) => {
+  const originField = makeSearchField('From', 'Start city, e.g. Delhi', 'origin', (hit) => {
     origin.hit = hit;
   });
-  const destField = makeSearchField('To', 'Jaipur', 'destination', (hit) => {
+  const destField = makeSearchField('To', 'Destination, e.g. Jaipur', 'destination', (hit) => {
     destination.hit = hit;
   });
 
@@ -1205,10 +1205,12 @@ function makeSearchField(
         <div id="${popupId}" class="suggestions hidden" role="listbox" aria-label="${labelText} suggestions"></div>
       </div>
       <div class="place-nudge hidden" data-place-nudge></div>
+      <span class="visually-hidden" role="status" aria-live="polite" data-place-status></span>
     </div>
   `);
   const input = wrap.querySelector('input') as HTMLInputElement;
   const list = wrap.querySelector('.suggestions') as HTMLElement;
+  const placeStatus = wrap.querySelector('[data-place-status]') as HTMLElement;
   const nudge = wrap.querySelector('[data-place-nudge]') as HTMLElement;
   const clearButton = wrap.querySelector('.search-clear') as HTMLButtonElement;
   const syncClear = (): void => { clearButton.hidden = input.value.trim().length === 0; };
@@ -1312,6 +1314,7 @@ function makeSearchField(
         lastHits = hits;
         if (hits.length === 0) {
           list.innerHTML = `<div class="suggestion-item is-empty">No places found — try the nearest town.</div>`;
+          placeStatus.textContent = 'No places found. Try the nearest town.';
           showList();
           return;
         }
@@ -1323,13 +1326,14 @@ function makeSearchField(
           if (seen.has(key)) continue;
           seen.add(key);
           const index = seen.size - 1;
-          const item = el(`<button type="button" id="${optionId(index)}" class="suggestion-item" role="option" aria-selected="false">${escapeHtml(h.label)}</button>`);
+          const item = el(`<button type="button" tabindex="-1" id="${optionId(index)}" class="suggestion-item" role="option" aria-selected="false">${escapeHtml(h.label)}</button>`);
           // The session is complete on pick: pending stragglers must not
           // reopen the list over the finished selection.
           item.addEventListener('click', () => pickHit(h));
           item.addEventListener('mousemove', () => setActive(index));
           list.appendChild(item);
         }
+        placeStatus.textContent = `${seen.size} place${seen.size === 1 ? '' : 's'} found. Use arrow keys and Enter to pick.`;
         showList();
       } catch {
         // A stale request's error must not hide a NEWER query's list.

@@ -157,6 +157,10 @@ interface ActiveRouteSource {
 // Remember the active route so a style reload can reinstall ONLY the route
 // vector layers; markers and the user's camera must remain untouched.
 const activeRoutes = new WeakMap<maplibregl.Map, ActiveRouteSource>();
+// Compare mode: B geometry drawn dashed beside the solid active route.
+const comparisonRoutes = new WeakMap<maplibregl.Map, Array<[number, number]>>();
+const pendingComparison = new WeakMap<maplibregl.Map, Array<[number, number]>>();
+const COMPARE_B_SOURCE = 'trip-compare-b';
 const styleRecoveryListeners = new WeakSet<maplibregl.Map>();
 
 function addRouteLayers(
@@ -427,11 +431,53 @@ function paperizeBasemap(map: maplibregl.Map): void {
   }
 }
 
+function addComparisonLayer(map: maplibregl.Map, geometry: Array<[number, number]>): void {
+  if (!map.getSource(COMPARE_B_SOURCE)) {
+    map.addSource(COMPARE_B_SOURCE, {
+      type: 'geojson',
+      data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: geometry } },
+    });
+  }
+  if (!map.getLayer(`${COMPARE_B_SOURCE}-casing`)) {
+    map.addLayer({
+      id: `${COMPARE_B_SOURCE}-casing`, type: 'line', source: COMPARE_B_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': cssToken('--route-casing', FALLBACK_CASING),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 7, 10, 11],
+        'line-offset': 7,
+      },
+    });
+  }
+  if (!map.getLayer(`${COMPARE_B_SOURCE}-line`)) {
+    map.addLayer({
+      id: `${COMPARE_B_SOURCE}-line`, type: 'line', source: COMPARE_B_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': cssToken('--ink-2', '#46524B'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 10, 5],
+        'line-dasharray': [2, 1.4],
+        'line-offset': 7,
+      },
+    });
+  }
+}
+
+function removeComparisonLayer(map: maplibregl.Map): void {
+  for (const id of [`${COMPARE_B_SOURCE}-line`, `${COMPARE_B_SOURCE}-casing`]) {
+    if (map.getLayer(id)) map.removeLayer(id);
+  }
+  if (map.getSource(COMPARE_B_SOURCE)) map.removeSource(COMPARE_B_SOURCE);
+  comparisonRoutes.delete(map);
+}
+
 function restoreActiveRoute(map: maplibregl.Map): void {
   const active = activeRoutes.get(map);
   if (!active) return;
   addRouteLayers(map, active.id, active.geometry);
   animateRoute(map, active.id);
+  const compareB = comparisonRoutes.get(map);
+  if (compareB) addComparisonLayer(map, compareB);
 }
 
 function installStyleRecovery(map: maplibregl.Map): void {
@@ -440,11 +486,74 @@ function installStyleRecovery(map: maplibregl.Map): void {
   map.on('style.load', () => restoreActiveRoute(map));
 }
 
+function fitRouteBounds(map: maplibregl.Map, geometries: Array<Array<[number, number]>>): void {
+  const points = geometries.flat();
+  const first = points[0];
+  if (!first) return;
+  const bounds = points.reduce(
+    (b, c) => b.extend(c as [number, number]),
+    new maplibregl.LngLatBounds(first, first),
+  );
+  const wide = window.innerWidth > 720;
+  map.fitBounds(bounds, {
+    padding: {
+      top: wide ? 124 : 84,
+      bottom: wide ? 84 : Math.round(window.innerHeight * 0.66),
+      left: wide ? 478 : 48,
+      right: wide ? 64 : 48,
+    },
+    duration: 1400,
+    maxZoom: 13,
+  });
+}
+
+const comparisonFlushArmed = new WeakSet<maplibregl.Map>();
+
+function flushPendingComparison(map: maplibregl.Map): void {
+  const geometryB = pendingComparison.get(map);
+  if (!geometryB || pendingTrips.has(map) || !map.isStyleLoaded()) return;
+  const active = activeRoutes.get(map);
+  if (!active) return;
+  pendingComparison.delete(map);
+  comparisonRoutes.set(map, geometryB);
+  addComparisonLayer(map, geometryB);
+  fitRouteBounds(map, [active.geometry, geometryB]);
+}
+
+function armComparisonFlush(map: maplibregl.Map): void {
+  if (comparisonFlushArmed.has(map)) return;
+  comparisonFlushArmed.add(map);
+  map.on('style.load', () => flushPendingComparison(map));
+  map.on('idle', () => flushPendingComparison(map));
+}
+
 function flushPendingTrip(map: maplibregl.Map): void {
   const trip = pendingTrips.get(map);
   if (!trip || !map.isStyleLoaded()) return;
   pendingTrips.delete(map);
   drawTrip(map, trip, tripOptions.get(map));
+  flushPendingComparison(map);
+}
+
+/** Compare mode (§3.8): A solid green via drawTrip, B dashed graphite offset
+ * so overlapping roads stay readable. Camera frames both geometries. */
+export function drawComparisonRoutes(
+  map: maplibregl.Map,
+  tripA: TripDraw,
+  tripB: TripDraw,
+): void {
+  drawTrip(map, tripA);
+  const geometryB = tripB.geometry.slice();
+  const active = activeRoutes.get(map);
+  if (!pendingTrips.has(map) && active && map.isStyleLoaded()) {
+    comparisonRoutes.set(map, geometryB);
+    addComparisonLayer(map, geometryB);
+    fitRouteBounds(map, [tripA.geometry, geometryB]);
+    return;
+  }
+  pendingComparison.set(map, geometryB);
+  armComparisonFlush(map);
+  flushPendingComparison(map);
 }
 
 export function drawTrip(map: maplibregl.Map, trip: TripDraw, options: DrawTripOptions = {}): void {
@@ -511,6 +620,8 @@ export function clearTrip(map: maplibregl.Map): void {
   stopRouteAnimation(map);
   stopRouteLife(map);
   pendingTrips.delete(map);
+  pendingComparison.delete(map);
+  removeComparisonLayer(map);
   activeRoutes.delete(map);
   tripOptions.delete(map);
   removeLegPills(map);
