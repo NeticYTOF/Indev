@@ -372,7 +372,7 @@ function differenceMarkup(comparison: TripComparison): string {
 export function renderTripComparisonMarkup(comparison: TripComparison): string {
   return `<section class="compare-workspace" data-trip-compare aria-labelledby="compare-workspace-title">` +
     `<div class="compare-toolbar"><div><h2 id="compare-workspace-title">Saved trip comparison</h2>` +
-    `<p class="hint">Read-only local comparison of two saved records. Charger status was not fetched and nothing was saved.</p></div>` +
+    `<p class="hint">Comparing two saved trips. Nothing is fetched or saved.</p></div>` +
     `<div class="compare-toolbar-actions">` +
     `<button type="button" class="btn btn-ghost" data-variant="outline" data-compare-back>Back to saved trips</button>` +
     `<button type="button" class="btn btn-ghost" data-variant="outline" data-compare-swap>Swap A and B</button>` +

@@ -300,7 +300,9 @@ export function renderTripsDrawer(
     }
     if (selectionStatus) {
       selectionStatus.textContent = nothingSaved ? '' : (announcement ??
-        (count === 2 ? 'Two trips selected. Compare them or remove one.' : `${count} of 2 trips selected.`));
+        (count === 2 ? 'Two trips selected. Compare them or remove one.'
+          : count === 1 ? 'One selected - pick one more to compare.'
+            : 'Select two trips to compare.'));
     }
     list.querySelectorAll<HTMLButtonElement>('[data-compare-toggle]').forEach((button) => {
       const index = Number(button.dataset.compareIndex);
