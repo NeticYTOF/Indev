@@ -90,11 +90,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const list = page.locator('[data-field=origin] .suggestions');
     await from.fill('Town');
     await expect(list.locator('.suggestion-item.is-empty')).toBeVisible();
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(182, 182, 176)');
-    await expect(list).toHaveCSS('background-color', 'rgb(11, 11, 11)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(102, 115, 106)');
+    await expect(list).toHaveCSS('background-color', 'rgb(248, 250, 246)');
     await list.locator('.suggestion-item.is-empty').hover();
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(182, 182, 176)');
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('background-color', 'rgb(30, 30, 30)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(102, 115, 106)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('background-color', 'rgb(227, 232, 225)');
     await expect(list.getByRole('option')).toHaveCount(0);
     await expect(from).toHaveAttribute('aria-expanded', 'true');
     for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) {

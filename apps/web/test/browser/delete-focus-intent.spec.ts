@@ -22,7 +22,8 @@ for (const moved of [false, true]) {
     await page.locator('#trips-button').click();
     const button = page.getByRole('button', { name: 'Delete', exact: true });
     await button.click();
-    await expect(button).toBeDisabled();
+    await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Confirm delete', exact: true })).toBeDisabled();
     const field = page.getByRole('combobox', { name: 'From', exact: true });
     if (moved) {
       await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -55,7 +56,8 @@ test("held DELETE in reopened drawer preserves live search focus", async ({ page
   await page.goto("/"); await page.locator("#trips-button").click();
   const button = page.getByRole("button", { name: "Delete", exact: true });
   await button.click();
-  await expect.poll(() => deleteSeen).toBe(true); await expect(button).toBeDisabled();
+  await page.getByRole("button", { name: "Confirm delete", exact: true }).click();
+  await expect.poll(() => deleteSeen).toBe(true); await expect(page.getByRole('button', { name: 'Confirm delete', exact: true })).toBeDisabled();
   await page.keyboard.press("Escape"); await expect(page.locator("#trips-drawer")).toBeHidden();
   await page.locator("#trips-button").click();
   const search = page.locator("[data-trip-search]"); await expect(search).toBeEnabled();

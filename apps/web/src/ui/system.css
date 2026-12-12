@@ -1,0 +1,623 @@
+/* ============================================================================
+   IndEV - system layer
+   Tokens, type, controls and states for the "instrument" interface.
+   See docs/ui/DIRECTION.md. Loaded last so it is the final word on everything
+   it touches; screens.css owns layout.
+   ========================================================================== */
+
+/* --- Tokens ------------------------------------------------------------- */
+
+:root,
+html[data-theme='paper'] {
+  color-scheme: light;
+
+  --ground: #f1f2f0;
+  --sheet: #fafbfa;
+  --sheet-2: #e9ebe8;
+  --ink: #0f1211;
+  --ink-2: #474e4a;
+  --ink-3: #6b736d;
+  --line: #d9ddd8;
+  --line-strong: #b7bdb6;
+  --black: #0a0c0b;
+  --on-black: #f4f6f2;
+  --signal: #c25512;
+  --signal-ink: #8a3b07;
+  --signal-soft: #f6e3d6;
+  --danger: #a3231b;
+  --danger-soft: #f7e2df;
+  --ok: #1f5c3d;
+
+  --map-ground: #e8eae6;
+  --shadow-pop: 0 1px 0 rgb(15 18 17 / 6%), 0 12px 28px -18px rgb(15 18 17 / 34%);
+}
+
+html[data-theme='night'] {
+  color-scheme: dark;
+
+  --ground: #0b0d0c;
+  --sheet: #131614;
+  --sheet-2: #1b1f1c;
+  --ink: #ecefea;
+  --ink-2: #a9b1aa;
+  --ink-3: #868e88;
+  --line: #242925;
+  --line-strong: #39403b;
+  --black: #f2f4f1;
+  --on-black: #0b0d0c;
+  --signal: #e8792f;
+  --signal-ink: #f2a472;
+  --signal-soft: #2a1b11;
+  --danger: #e2685c;
+  --danger-soft: #2a1614;
+  --ok: #6fd3a0;
+
+  --map-ground: #101312;
+  --shadow-pop: 0 1px 0 rgb(0 0 0 / 40%), 0 18px 36px -22px rgb(0 0 0 / 80%);
+}
+
+:root {
+  /* Type: six sizes, nothing between them. */
+  --t-poster: 48px;
+  --t-display: 34px;
+  --t-title: 20px;
+  --t-body: 15px;
+  --t-data: 13px;
+  --t-micro: 11px;
+
+  --lh-poster: 0.94;
+  --lh-display: 1.06;
+  --lh-title: 1.24;
+  --lh-body: 1.47;
+  --lh-data: 1.38;
+  --lh-micro: 1.27;
+
+  /* Spacing: 4px base, used in a 4/8/12/16/24/32/48 ladder. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Shape: square is the default; 2px only on controls that can be pressed. */
+  --r-0: 0;
+  --r-1: 2px;
+  --r-pill: 999px;
+
+  /* Motion: two curves, four tempos. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
+  --dur-1: 90ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+  --dur-4: 420ms;
+
+  --rail-w: 404px;
+  --hair: 1px;
+
+  --font-ui: 'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* --- Base --------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+}
+
+/* Theme switches repaint instantly; nothing animates its colours. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+svg {
+  display: block;
+}
+
+::selection {
+  background: var(--signal-soft);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* Scrollbars belong to the sheet. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid var(--ground);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Type roles --------------------------------------------------------- */
+
+.t-poster {
+  font-size: var(--t-poster);
+  line-height: var(--lh-poster);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-display {
+  font-size: var(--t-display);
+  line-height: var(--lh-display);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  font-variation-settings: 'wdth' 94;
+}
+
+.t-title {
+  font-size: var(--t-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.t-data {
+  font-size: var(--t-data);
+  line-height: var(--lh-data);
+}
+
+.t-micro {
+  font-family: var(--font-mono);
+  font-size: var(--t-micro);
+  line-height: var(--lh-micro);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.u-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  margin-left: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.52em;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  vertical-align: 0.18em;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-micro);
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.btn {
+  --btn-bg: transparent;
+  --btn-fg: var(--ink);
+  --btn-bd: var(--line-strong);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  border: var(--hair) solid var(--btn-bd);
+  border-radius: var(--r-1);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: var(--t-data);
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-snap);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn[disabled],
+.btn[aria-disabled='true'] {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.btn-primary {
+  --btn-bg: var(--black);
+  --btn-fg: var(--on-black);
+  --btn-bd: var(--black);
+  font-weight: 600;
+}
+
+.btn-ghost {
+  --btn-bd: transparent;
+  --btn-fg: var(--ink-2);
+}
+
+.btn[data-variant='outline'] {
+  --btn-bd: var(--line-strong);
+  --btn-bg: transparent;
+  --btn-fg: var(--ink);
+}
+
+.btn[data-size='sm'] {
+  min-height: 28px;
+  padding: 0 var(--s-2);
+  font-size: var(--t-micro);
+}
+
+.btn[data-size='lg'] {
+  min-height: 52px;
+  padding: 0 var(--s-4);
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+@media (hover: hover) {
+  .btn[data-variant='outline']:hover {
+    --btn-bd: var(--ink);
+    background: var(--sheet-2);
+  }
+
+  .btn-ghost:hover {
+    --btn-fg: var(--ink);
+    background: var(--sheet-2);
+  }
+
+  .btn-primary:hover {
+    --btn-bg: color-mix(in oklab, var(--black) 88%, var(--signal));
+  }
+}
+
+.btn-compact {
+  min-height: 28px;
+  padding: 0 var(--s-2);
+  font-size: var(--t-micro);
+}
+
+/* The primary action: label left, arrow right, full bleed. */
+.planner-go {
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 var(--s-4);
+}
+
+.planner-go .go-label {
+  font-size: var(--t-body);
+  font-weight: 600;
+}
+
+.planner-go::after {
+  content: '';
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 4px -3px 0 -0.2px currentColor;
+  transform: translateX(0);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .planner-go:hover::after {
+    transform: translateX(4px);
+  }
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--r-pill);
+  animation: spin 620ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Chips, pills, floating controls ------------------------------------ */
+
+.chip-btn,
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 30px;
+  padding: 0 var(--s-3);
+  border: var(--hair) solid var(--line);
+  border-radius: var(--r-1);
+  background: color-mix(in oklab, var(--sheet) 92%, transparent);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--t-micro);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.status-pill {
+  cursor: default;
+  color: var(--ink-3);
+}
+
+@media (hover: hover) {
+  .chip-btn:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    background: var(--sheet);
+  }
+}
+
+.theme-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--ink);
+  border-radius: var(--r-pill);
+}
+
+html[data-theme='night'] .theme-dot {
+  background: var(--signal);
+}
+
+.theme-btn[aria-pressed='true'] .theme-dot {
+  background: var(--signal);
+}
+
+/* --- Fields ------------------------------------------------------------- */
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  border: var(--hair) solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: var(--t-body);
+  letter-spacing: 0;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+
+.textarea {
+  min-height: 84px;
+  padding: var(--s-2) var(--s-3);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.input:hover,
+.select:hover,
+.textarea:hover {
+  border-color: var(--ink-3);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--ink);
+  background: var(--sheet);
+}
+
+.search-field:focus-within .input {
+  border-color: var(--ink);
+}
+
+.select {
+  appearance: none;
+  padding-right: var(--s-6);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% + 1px), calc(100% - 11px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.search-label,
+.vehicle-label,
+label.search-label {
+  display: block;
+  margin-bottom: var(--s-1);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-micro);
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+/* --- Banners, notices, errors ------------------------------------------- */
+
+.banner,
+.error-box,
+.server-offline,
+.plan-busy,
+.place-nudge,
+.saved-route-review {
+  border: var(--hair) solid var(--line);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font-size: var(--t-data);
+  line-height: 1.45;
+}
+
+.banner-synthetic {
+  border-left-color: var(--signal);
+  color: var(--ink-2);
+}
+
+.error-box,
+.banner-error {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--ink);
+}
+
+/* --- Motion primitives -------------------------------------------------- */
+
+.enter {
+  animation: enter var(--dur-3) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.press {
+  transition: transform var(--dur-1) var(--ease-snap);
+}
+
+.press:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .enter {
+    animation: none;
+  }
+}

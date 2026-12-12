@@ -10,7 +10,7 @@ test(`stop Revalidate recovers from ${failure} failure without duplicate request
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, (route) => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
   }));
   await page.route('**/api/stations/*', async (route) => { lookups++; if (lookups === 1) { await held; if (failure === 'network') await route.abort('failed'); else await route.fulfill({ status: 503, json: { error: 'Synthetic temporary error' } }); return; } await route.fulfill({ json: { station: {

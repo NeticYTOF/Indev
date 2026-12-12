@@ -102,14 +102,14 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
   host.innerHTML =
     `<header class="cc-head">` +
       `<div><h4 class="cc-title">Battery along the route</h4>` +
-      `<p class="cc-sub">Planned charge at every kilometre. Hover or drag to scrub.</p></div>` +
-      `<div class="cc-readout" aria-hidden="true">` +
+      `<p class="cc-sub">Planned charge at every kilometre. Drag, or focus the chart and use arrow keys.</p></div>` +
+      `<div class="cc-readout">` +
         `<span class="cc-read-soc"><number-flow class="cc-nf-soc"></number-flow><i>%</i></span>` +
         `<span class="cc-read-km"><number-flow class="cc-nf-km"></number-flow> km</span>` +
-        `<span class="cc-read-where"></span>` +
+        `<span class="cc-read-where" aria-live="polite"></span>` +
       `</div>` +
     `</header>` +
-    `<div class="cc-plot"><svg role="img" aria-label="${esc(summary)}"></svg></div>`;
+    `<div class="cc-plot" tabindex="0" role="slider" aria-orientation="horizontal" aria-label="Charge along route, kilometres" aria-valuemin="0" aria-valuemax="${Math.round(totalKm)}" aria-valuenow="${Math.round(totalKm)}" aria-valuetext="Arrives with ${Math.round(last.soc)}% at ${esc(last.label)}"><svg aria-hidden="true"><title>${esc(summary)}</title></svg></div>`;
 
   const plot = host.querySelector('.cc-plot') as HTMLElement;
   const svg = host.querySelector('svg') as SVGSVGElement;
@@ -139,7 +139,9 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     const H = Math.round(plot.clientHeight);
     if (W < 40 || H < 40 || W === width) return;
     width = W;
-    x = scaleLinear().domain([0, totalKm]).range([M.left, W - M.right]);
+    // 3% end padding: the destination point sits off the plot edge so the
+    // final segment reads as a reading, not a wall. Scrub clamps to totalKm.
+    x = scaleLinear().domain([0, totalKm * 1.03]).range([M.left, W - M.right]);
     y = scaleLinear().domain([0, 100]).range([H - M.bottom, M.top]);
     // Linear between facts: a smoothing curve could overshoot a real reading.
     const linePath = line<ChargePoint>().x((d) => x(d.km)).y((d) => y(d.soc))(series) ?? '';
@@ -154,7 +156,7 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
       `<g class="cc-grid">${yTicks.map((t) => `<line x1="${M.left}" x2="${W - M.right}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>` +
       `<g class="cc-yaxis">${yTicks.map((t) => `<text x="${M.left - 8}" y="${y(t)}" dy="0.32em">${t}</text>`).join('')}</g>` +
       `<g class="cc-xaxis">${xTicks.map((t) => `<text x="${x(t)}" y="${H - 6}">${t}</text>`).join('')}` +
-        `<text x="${W - M.right}" y="${H - 6}" class="cc-x-end">${Math.round(totalKm)} km</text></g>` +
+        `<text x="${x(totalKm)}" y="${H - 6}" class="cc-x-end">${Math.round(totalKm)} km</text></g>` +
       `<path class="cc-area" d="${areaPath}"/>` +
       `<path class="cc-line" d="${linePath}" pathLength="1"/>` +
       `<g class="cc-stops">${stops.map((p, i) => `<circle class="cc-stop" data-kind="${p.kind}" style="--i:${i >> 1}" cx="${x(p.km)}" cy="${y(p.soc)}" r="4"/>`).join('')}</g>` +
@@ -164,8 +166,12 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     drawn = true;
   };
 
+  let currentKm = totalKm;
   const show = (km: number, label: string, on: boolean): void => {
     const soc = socAt(km);
+    currentKm = km;
+    plot.setAttribute('aria-valuenow', String(Math.round(km)));
+    plot.setAttribute('aria-valuetext', `${Math.round(soc)}% charge at ${Math.round(km)} km${label ? ` — ${label}` : ''}`);
     const cursor = svg.querySelector('.cc-cursor');
     const cline = svg.querySelector('.cc-cursor-line');
     const cdot = svg.querySelector('.cc-cursor-dot');
@@ -203,6 +209,18 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
   svg.addEventListener('pointerdown', (ev) => fromEvent(ev));
   svg.addEventListener('pointerleave', rest);
   svg.addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') rest(); });
+  plot.addEventListener('keydown', (ev) => {
+    const step = ev.shiftKey ? 50 : 10;
+    let next: number | null = null;
+    if (ev.key === 'ArrowRight') next = currentKm + step;
+    else if (ev.key === 'ArrowLeft') next = currentKm - step;
+    else if (ev.key === 'Home') next = 0;
+    else if (ev.key === 'End') next = totalKm;
+    if (next == null) return;
+    ev.preventDefault();
+    const km = Math.min(Math.max(next, 0), totalKm);
+    show(km, km <= 0 ? `Leaving ${first.label}` : 'On the road', true);
+  });
 
   draw();
   rest();

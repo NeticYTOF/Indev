@@ -1,9 +1,8 @@
 /**
  * Map layer: full-screen MapLibre map with the route polyline,
  * origin/destination pins and numbered charging-stop markers.
- * Milestone: the basemap is pushed to true black with quiet grey roads;
- * the route is a solid highway-yellow line that draws itself from A to B,
- * and stops/endpoints are kilometre-stone markers.
+ * Atlas: a paper-toned topographic basemap, a single vermilion ink route
+ * that draws itself once from A to B, and letterpress stop marks.
  */
 import * as maplibregl from 'maplibre-gl';
 import { cumulativeKm, formatLegKm, pointAtDistance } from './leg-distance.js';
@@ -19,17 +18,23 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 // Must run before the first Map claims the worker pool.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
-/** Dark styles, tried in order (all free, no API keys). */
-const STYLE_URLS = [
+/** Paper-light styles, tried in order (all free, no API keys). */
+const PAPER_STYLE_URLS = [
+  'https://tiles.openfreemap.org/styles/positron',
+  'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+  'https://tiles.openfreemap.org/styles/liberty',
+];
+
+/** The same map after dark, used only when the reader chooses night. */
+const NIGHT_STYLE_URLS = [
   'https://tiles.openfreemap.org/styles/dark',
   'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-  'https://tiles.openfreemap.org/styles/liberty',
 ];
 
 // Last-resort route colors when CSS custom props are unavailable (e.g. in
 // a non-browser test environment).
-const FALLBACK_ROUTE = '#FFC72C';
-const FALLBACK_CASING = '#000000';
+const FALLBACK_ROUTE = '#0B5D3F';
+const FALLBACK_CASING = '#FFFFFF';
 
 export interface MapStop {
   lat: number;
@@ -46,9 +51,11 @@ function cssToken(name: string, fallback: string): string {
 }
 
 export function createMap(container: HTMLElement): maplibregl.Map {
+  const night = document.documentElement.getAttribute('data-theme') === 'night';
+  const styleUrls = night ? NIGHT_STYLE_URLS : PAPER_STYLE_URLS;
   const map = new maplibregl.Map({
     container,
-    style: STYLE_URLS[0] as string,
+    style: styleUrls[0] as string,
     center: [78.96, 22.59], // geographic centre of India
     zoom: 5, // z>=5 puts state and city labels in the visible tile ranges
     attributionControl: { compact: true },
@@ -81,7 +88,7 @@ export function createMap(container: HTMLElement): maplibregl.Map {
     if (loadTimer) clearTimeout(loadTimer);
     loadTimer = setTimeout(() => {
       styleIndex += 1;
-      const next = STYLE_URLS[styleIndex];
+      const next = styleUrls[styleIndex];
       if (!next) return;
       console.warn(`[map] style did not load in time; switching to fallback ${styleIndex}`);
       try {
@@ -97,8 +104,12 @@ export function createMap(container: HTMLElement): maplibregl.Map {
     loadTimer = null;
   });
   armFallback();
-  // Every style (including fallbacks) is re-tinted to the AMOLED palette.
-  map.on('style.load', () => darkenBasemap(map));
+  // Every style (including fallbacks) is re-tinted so the map belongs to
+  // the same sheet as the plan: warm paper by day, deep ink by night.
+  map.on('style.load', () => {
+    if (document.documentElement.getAttribute('data-theme') === 'night') nightizeBasemap(map);
+    else paperizeBasemap(map);
+  });
 
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-left');
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'bottom-left');
@@ -146,6 +157,10 @@ interface ActiveRouteSource {
 // Remember the active route so a style reload can reinstall ONLY the route
 // vector layers; markers and the user's camera must remain untouched.
 const activeRoutes = new WeakMap<maplibregl.Map, ActiveRouteSource>();
+// Compare mode: B geometry drawn dashed beside the solid active route.
+const comparisonRoutes = new WeakMap<maplibregl.Map, Array<[number, number]>>();
+const pendingComparison = new WeakMap<maplibregl.Map, Array<[number, number]>>();
+const COMPARE_B_SOURCE = 'trip-compare-b';
 const styleRecoveryListeners = new WeakSet<maplibregl.Map>();
 
 function addRouteLayers(
@@ -166,7 +181,7 @@ function addRouteLayers(
     });
   }
   if (!map.getLayer(`${id}-casing`)) {
-    // A black casing separates the route from roads beneath it.
+    // A paper casing keeps the single ink stroke legible over roads.
     map.addLayer({
       id: `${id}-casing`,
       type: 'line',
@@ -174,7 +189,7 @@ function addRouteLayers(
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': cssToken('--route-casing', FALLBACK_CASING),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 8, 10, 12],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 7, 10, 11],
       },
     });
   }
@@ -186,7 +201,7 @@ function addRouteLayers(
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': cssToken('--route', FALLBACK_ROUTE),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3.5, 10, 6],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 10, 5.5],
         'line-gradient': routeReveal(1) as never,
       },
     });
@@ -242,7 +257,6 @@ function animateRoute(map: maplibregl.Map, id: string): void {
     if (t < 1) state.raf = requestAnimationFrame(step);
     else {
       routeAnimations.delete(map);
-      startRouteLife(map, id);
     }
   };
   routeAnimations.set(map, state);
@@ -253,50 +267,208 @@ function easeInOut(x: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
+const themeSwapTimers = new WeakMap<maplibregl.Map, ReturnType<typeof setTimeout>>();
+
+/** Switch basemaps when the reader switches the sheet from day to night.
+ * Walks the same timed fallback chain as createMap: a style that never
+ * loads (the Chromium fetch failure in HANDOFF §4.3) must not leave a
+ * blank basemap with DOM markers floating over it. */
+export function setMapTheme(map: maplibregl.Map, mode: 'paper' | 'night'): void {
+  const urls = mode === 'night' ? NIGHT_STYLE_URLS : PAPER_STYLE_URLS;
+  clearTimeout(themeSwapTimers.get(map));
+  const attempt = (index: number): void => {
+    const url = urls[index];
+    if (!url) return;
+    try {
+      map.setStyle(url);
+    } catch {
+      // A style switch is cosmetic; the current map and route stay usable.
+      return;
+    }
+    const timer = setTimeout(() => attempt(index + 1), 15_000);
+    themeSwapTimers.set(map, timer);
+    map.once('load', () => {
+      clearTimeout(timer);
+      themeSwapTimers.delete(map);
+    });
+  };
+  attempt(0);
+}
+
 /* ------------------------------------------------------------------ */
-/* Basemap: push any dark style to true black                           */
+/* Basemap: the same atlas after dark                                  */
 /* ------------------------------------------------------------------ */
 
-function darkenBasemap(map: maplibregl.Map): void {
+function nightizeBasemap(map: maplibregl.Map): void {
   let layers: Array<{ id: string; type: string }> = [];
   try {
     layers = (map.getStyle()?.layers ?? []) as Array<{ id: string; type: string }>;
   } catch {
     return;
   }
-  const set = (id: string, prop: string, value: unknown): void => {
+  const paint = (id: string, prop: string, value: unknown): void => {
+    try {
+      map.setPaintProperty(id, prop as never, value as never);
+    } catch {
+      // Property not supported by this layer.
+    }
+  };
+  const hide = (id: string): void => {
+    try {
+      map.setLayoutProperty(id, 'visibility', 'none');
+    } catch {
+      // Nothing to hide.
+    }
+  };
+  for (const layer of layers) {
+    const id = layer.id.toLowerCase();
+    if (id.startsWith('trip-')) continue;
+    if (/poi|housenum|building|aeroway|airport|transit|ferry|monument/.test(id)) {
+      hide(layer.id);
+      continue;
+    }
+    if (layer.type === 'background') {
+      paint(layer.id, 'background-color', '#161616');
+    } else if (layer.type === 'fill') {
+      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#222222');
+      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#1B1B1B');
+      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#191919');
+      else paint(layer.id, 'fill-color', '#161616');
+      paint(layer.id, 'fill-outline-color', 'rgba(0,0,0,0)');
+    } else if (layer.type === 'fill-extrusion') {
+      hide(layer.id);
+    } else if (layer.type === 'line') {
+      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#353535');
+      else if (/boundary|admin|border/.test(id)) {
+        paint(layer.id, 'line-color', '#5A5A5A');
+        paint(layer.id, 'line-opacity', 0.65);
+      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#161616');
+      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#505050');
+      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#3A3A3A');
+      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#333333');
+      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#2B2B2B');
+    } else if (layer.type === 'symbol') {
+      if (/poi|housenum|building|aeroway|airport|transit|ferry|monument|shield/.test(id)) {
+        hide(layer.id);
+        continue;
+      }
+      const place = /place|city|town|capital|state|country|suburb|neighbourhood/.test(id);
+      paint(layer.id, 'text-color', place ? '#DDDDDD' : '#A0A0A0');
+      paint(layer.id, 'text-halo-color', '#161616');
+      paint(layer.id, 'text-halo-width', place ? 1.4 : 1);
+      paint(layer.id, 'icon-opacity', 0);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Basemap: turn any style into a cool concrete road map                */
+/* ------------------------------------------------------------------ */
+
+function paperizeBasemap(map: maplibregl.Map): void {
+  let layers: Array<{ id: string; type: string }> = [];
+  try {
+    layers = (map.getStyle()?.layers ?? []) as Array<{ id: string; type: string }>;
+  } catch {
+    return;
+  }
+  const paint = (id: string, prop: string, value: unknown): void => {
     try {
       map.setPaintProperty(id, prop as never, value as never);
     } catch {
       // A style may not support a property on this layer; skip it.
     }
   };
+  const hide = (id: string): void => {
+    try {
+      map.setLayoutProperty(id, 'visibility', 'none');
+    } catch {
+      // Layout-less layers only have paint; nothing to hide.
+    }
+  };
   for (const layer of layers) {
     const id = layer.id.toLowerCase();
     if (id.startsWith('trip-')) continue;
+    // Keep the map about geography and the route: no shop pins, house
+    // numbers, station icons or extruded blocks.
+    if (/poi|housenum|building|aeroway|airport|transit|ferry|monument/.test(id)) {
+      hide(layer.id);
+      continue;
+    }
     if (layer.type === 'background') {
-      set(layer.id, 'background-color', '#000000');
+      paint(layer.id, 'background-color', '#F0F0F0');
     } else if (layer.type === 'fill') {
-      if (/water|ocean|sea|lake|river/.test(id)) set(layer.id, 'fill-color', '#0a0d10');
-      else if (/building/.test(id)) set(layer.id, 'fill-color', '#0e0e0e');
-      else set(layer.id, 'fill-color', '#000000');
-      set(layer.id, 'fill-outline-color', 'rgba(0,0,0,0)');
+      if (/water|ocean|sea|lake|river|bay/.test(id)) paint(layer.id, 'fill-color', '#DDDDDD');
+      else if (/park|wood|grass|forest|garden|nature|scrub|vegetation/.test(id)) paint(layer.id, 'fill-color', '#E6E6E6');
+      else if (/residential|landuse|commercial|industrial|suburb/.test(id)) paint(layer.id, 'fill-color', '#EBEBEB');
+      else paint(layer.id, 'fill-color', '#F0F0F0');
+      paint(layer.id, 'fill-outline-color', 'rgba(0,0,0,0)');
     } else if (layer.type === 'fill-extrusion') {
-      set(layer.id, 'fill-extrusion-color', '#0e0e0e');
+      hide(layer.id);
     } else if (layer.type === 'line') {
-      if (/water|river|stream|canal/.test(id)) set(layer.id, 'line-color', '#141a20');
-      else if (/boundary|admin|border/.test(id)) set(layer.id, 'line-color', '#333333');
-      else if (/casing|outline/.test(id)) set(layer.id, 'line-color', '#000000');
-      else if (/motorway|trunk/.test(id)) set(layer.id, 'line-color', '#3a3a3a');
-      else if (/primary|secondary/.test(id)) set(layer.id, 'line-color', '#262626');
-      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel|rail|transportation/.test(id)) set(layer.id, 'line-color', '#181818');
+      if (/water|river|stream|canal/.test(id)) paint(layer.id, 'line-color', '#C8C8C8');
+      else if (/boundary|admin|border/.test(id)) {
+        paint(layer.id, 'line-color', '#BCBCBC');
+        paint(layer.id, 'line-opacity', 0.75);
+      } else if (/casing|outline/.test(id)) paint(layer.id, 'line-color', '#FAFAFA');
+      else if (/motorway|trunk/.test(id)) paint(layer.id, 'line-color', '#B8B8B8');
+      else if (/primary|secondary/.test(id)) paint(layer.id, 'line-color', '#CBCBCB');
+      else if (/rail|transportation/.test(id)) paint(layer.id, 'line-color', '#CCCCCC');
+      else if (/road|street|highway|tertiary|minor|service|path|track|bridge|tunnel/.test(id)) paint(layer.id, 'line-color', '#DFDFDF');
     } else if (layer.type === 'symbol') {
-      set(layer.id, 'text-color', /place|city|town|capital|state|country/.test(id) ? '#a6a6a1' : '#6e6e69');
-      set(layer.id, 'text-halo-color', '#000000');
-      set(layer.id, 'text-halo-width', 1.2);
-      set(layer.id, 'icon-opacity', 0.3);
+      // Place names are the only type we really want; route numbers and
+      // water names are allowed, icons never.
+      if (/poi|housenum|building|aeroway|airport|transit|ferry|monument|shield/.test(id)) {
+        hide(layer.id);
+        continue;
+      }
+      const place = /place|city|town|capital|state|country|suburb|neighbourhood/.test(id);
+      paint(layer.id, 'text-color', place ? '#393939' : '#606060');
+      paint(layer.id, 'text-halo-color', '#FAFAFA');
+      paint(layer.id, 'text-halo-width', place ? 1.5 : 1.1);
+      paint(layer.id, 'icon-opacity', 0);
     }
   }
+}
+
+function addComparisonLayer(map: maplibregl.Map, geometry: Array<[number, number]>): void {
+  if (!map.getSource(COMPARE_B_SOURCE)) {
+    map.addSource(COMPARE_B_SOURCE, {
+      type: 'geojson',
+      data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: geometry } },
+    });
+  }
+  if (!map.getLayer(`${COMPARE_B_SOURCE}-casing`)) {
+    map.addLayer({
+      id: `${COMPARE_B_SOURCE}-casing`, type: 'line', source: COMPARE_B_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': cssToken('--route-casing', FALLBACK_CASING),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 7, 10, 11],
+        'line-offset': 7,
+      },
+    });
+  }
+  if (!map.getLayer(`${COMPARE_B_SOURCE}-line`)) {
+    map.addLayer({
+      id: `${COMPARE_B_SOURCE}-line`, type: 'line', source: COMPARE_B_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': cssToken('--ink-2', '#46524B'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 10, 5],
+        'line-dasharray': [2, 1.4],
+        'line-offset': 7,
+      },
+    });
+  }
+}
+
+function removeComparisonLayer(map: maplibregl.Map): void {
+  for (const id of [`${COMPARE_B_SOURCE}-line`, `${COMPARE_B_SOURCE}-casing`]) {
+    if (map.getLayer(id)) map.removeLayer(id);
+  }
+  if (map.getSource(COMPARE_B_SOURCE)) map.removeSource(COMPARE_B_SOURCE);
+  comparisonRoutes.delete(map);
 }
 
 function restoreActiveRoute(map: maplibregl.Map): void {
@@ -304,6 +476,8 @@ function restoreActiveRoute(map: maplibregl.Map): void {
   if (!active) return;
   addRouteLayers(map, active.id, active.geometry);
   animateRoute(map, active.id);
+  const compareB = comparisonRoutes.get(map);
+  if (compareB) addComparisonLayer(map, compareB);
 }
 
 function installStyleRecovery(map: maplibregl.Map): void {
@@ -312,11 +486,74 @@ function installStyleRecovery(map: maplibregl.Map): void {
   map.on('style.load', () => restoreActiveRoute(map));
 }
 
+function fitRouteBounds(map: maplibregl.Map, geometries: Array<Array<[number, number]>>): void {
+  const points = geometries.flat();
+  const first = points[0];
+  if (!first) return;
+  const bounds = points.reduce(
+    (b, c) => b.extend(c as [number, number]),
+    new maplibregl.LngLatBounds(first, first),
+  );
+  const wide = window.innerWidth > 720;
+  map.fitBounds(bounds, {
+    padding: {
+      top: wide ? 124 : 84,
+      bottom: wide ? 84 : Math.round(window.innerHeight * 0.66),
+      left: wide ? 478 : 48,
+      right: wide ? 64 : 48,
+    },
+    duration: 1400,
+    maxZoom: 13,
+  });
+}
+
+const comparisonFlushArmed = new WeakSet<maplibregl.Map>();
+
+function flushPendingComparison(map: maplibregl.Map): void {
+  const geometryB = pendingComparison.get(map);
+  if (!geometryB || pendingTrips.has(map) || !map.isStyleLoaded()) return;
+  const active = activeRoutes.get(map);
+  if (!active) return;
+  pendingComparison.delete(map);
+  comparisonRoutes.set(map, geometryB);
+  addComparisonLayer(map, geometryB);
+  fitRouteBounds(map, [active.geometry, geometryB]);
+}
+
+function armComparisonFlush(map: maplibregl.Map): void {
+  if (comparisonFlushArmed.has(map)) return;
+  comparisonFlushArmed.add(map);
+  map.on('style.load', () => flushPendingComparison(map));
+  map.on('idle', () => flushPendingComparison(map));
+}
+
 function flushPendingTrip(map: maplibregl.Map): void {
   const trip = pendingTrips.get(map);
   if (!trip || !map.isStyleLoaded()) return;
   pendingTrips.delete(map);
   drawTrip(map, trip, tripOptions.get(map));
+  flushPendingComparison(map);
+}
+
+/** Compare mode (§3.8): A solid green via drawTrip, B dashed graphite offset
+ * so overlapping roads stay readable. Camera frames both geometries. */
+export function drawComparisonRoutes(
+  map: maplibregl.Map,
+  tripA: TripDraw,
+  tripB: TripDraw,
+): void {
+  drawTrip(map, tripA);
+  const geometryB = tripB.geometry.slice();
+  const active = activeRoutes.get(map);
+  if (!pendingTrips.has(map) && active && map.isStyleLoaded()) {
+    comparisonRoutes.set(map, geometryB);
+    addComparisonLayer(map, geometryB);
+    fitRouteBounds(map, [tripA.geometry, geometryB]);
+    return;
+  }
+  pendingComparison.set(map, geometryB);
+  armComparisonFlush(map);
+  flushPendingComparison(map);
 }
 
 export function drawTrip(map: maplibregl.Map, trip: TripDraw, options: DrawTripOptions = {}): void {
@@ -336,7 +573,7 @@ export function drawTrip(map: maplibregl.Map, trip: TripDraw, options: DrawTripO
   clearTrip(map);
   tripOptions.set(map, options);
   const id = `trip-${++tripLayerCounter}`;
-  // The route: a black casing under a solid yellow line that draws in.
+  // The route: a paper casing under a single vermilion stroke that draws in.
   addRouteLayers(map, id, trip.geometry);
   activeRoutes.set(map, { id, geometry: trip.geometry.slice() });
   installStyleRecovery(map);
@@ -365,10 +602,12 @@ export function drawTrip(map: maplibregl.Map, trip: TripDraw, options: DrawTripO
   );
   map.fitBounds(bounds, {
     padding: {
-      top: 84,
-      bottom: wide ? 84 : 340,
-      left: wide ? 478 : 36,
-      right: wide ? 64 : 36,
+      top: wide ? 124 : 84,
+      // On phones the result sheet covers the lower 64%; keep the whole
+      // route inside the strip of map that stays visible above it.
+      bottom: wide ? 84 : Math.round(window.innerHeight * 0.66),
+      left: wide ? 478 : 48,
+      right: wide ? 64 : 48,
     },
     duration: 1400,
     maxZoom: 13,
@@ -381,6 +620,8 @@ export function clearTrip(map: maplibregl.Map): void {
   stopRouteAnimation(map);
   stopRouteLife(map);
   pendingTrips.delete(map);
+  pendingComparison.delete(map);
+  removeComparisonLayer(map);
   activeRoutes.delete(map);
   tripOptions.delete(map);
   removeLegPills(map);

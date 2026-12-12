@@ -296,7 +296,7 @@ test('filtered and sorted Edit/Delete actions target their original saved record
   await page.locator('#trips-button').click();
   await page.locator('[data-trip-sort]').selectOption('name');
   await page.locator('[data-trip-search]').fill('mumbai');
-  await row('Zulu').getByRole('button', { name: 'Delete', exact: true }).click();
+  await row('Zulu').getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
   await expect.poll(() => deletePath).toBe('/api/trips/zulu');
   expect(deleteMethod).toBe('DELETE');
   expect(planRequests).toBe(0);
@@ -374,7 +374,7 @@ test('successful deletion keeps the query and drops a deleted comparison selecti
   await row.getByRole('button', { name: 'Select to compare' }).click();
   await expect(compare).toHaveText('Compare selected (1/2)');
 
-  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await row.getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
   await expect.poll(() => deletePath).toBe('/api/trips/zulu');
   await expect(page.locator('[data-trip-search]')).toHaveValue('zulu');
   await expect(page.locator('[data-trip-result-count]')).toHaveText('Showing 0 of 2 saved trips.');
@@ -412,10 +412,16 @@ test('drawer keyboard open and close preserves expanded state and focus context'
   await expectClosedWithFocus(owner);
   await owner.focus();
   await owner.press('Enter');
+  // While the drawer is open the planner panel behind it is inert: its
+  // fields cannot take focus, and Escape returns focus to the owner.
+  const panelInert = page.locator('#planner-panel');
+  await expect.poll(() => panelInert.evaluate((el) => el.hasAttribute('inert'))).toBe(true);
   const field = page.getByRole('combobox', { name: 'From', exact: true });
   await field.focus();
+  await expect(field).not.toBeFocused();
   await page.keyboard.press('Escape');
-  await expectClosedWithFocus(field);
+  await expectClosedWithFocus(owner);
+  await expect.poll(() => panelInert.evaluate((el) => el.hasAttribute('inert'))).toBe(false);
 });
 
 for (const [caseName, pair, deleteName, survivors] of [
@@ -439,7 +445,7 @@ for (const [caseName, pair, deleteName, survivors] of [
     const compare = page.locator('[data-compare-selected]');
     for (const name of pair) await row(name).getByRole('button', { name: 'Select to compare' }).click();
     await expect(compare).toHaveText('Compare selected (2/2)');
-    await row(deleteName).getByRole('button', { name: 'Delete', exact: true }).click();
+    await row(deleteName).getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
     await expect.poll(() => deletePath).toBe('/api/trips/zulu'); release(); await expect.poll(() => tripGets).toBe(2);
     await expect(page.locator('.trip-row')).toHaveCount(2); await expect(row(deleteName)).toHaveCount(0);
     for (const name of ['Yankee', 'Beta']) await expect(row(name).locator('[data-compare-toggle]')).toHaveAttribute('aria-pressed', survivors.some(id => id === name) ? 'true' : 'false');

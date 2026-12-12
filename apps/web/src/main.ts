@@ -1,38 +1,65 @@
 /**
  * IndEV web app entry.
  */
-import '@fontsource/geist-sans/400.css';
-import '@fontsource/geist-sans/500.css';
-import '@fontsource/geist-sans/600.css';
-import '@fontsource/geist-sans/700.css';
-import '@fontsource/doto/900.css';
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource/geist-mono/400.css';
-import '@fontsource/geist-mono/500.css';
+import '@fontsource-variable/overpass';
 // UI kit first: Basecoat (shadcn/ui components) under the app's own layout CSS.
 import './ui/theme.css';
 import './styles.css';
-import './delight.css';
-import { installMotion } from './motion.js';
-import { installDelight } from './delight.js';
-import { installPlanningFx } from './fx/planning.js';
-import { installResultsFx } from './fx/results.js';
-import { installAmbientFx } from './fx/ambient.js';
-import { installDrawerFx } from './fx/drawer.js';
-import { installAliveFx } from './fx/alive.js';
+
 import './ai-settings.css';
 import './stop-sheet.css';
 import './ui/charge-chart.css';
-// Calm layer is imported last so its overrides win the cascade.
-import './fx/calm.css';
+// The Atlas shell is repainted by the roadbook layer: one cool ground,
+// Overpass signage type, square controls and a single highway green.
+import './ui/atlas.css';
+import './ui/roadbook.css';
+import '@fontsource-variable/archivo';
+// The instrument layer: tokens, type, controls and states. Last word on the sheet.
+import './ui/system.css';
+import './ui/screens.css';
+import { initMotion } from './ui/motion.js';
 import { api, type HealthInfo } from './api.js';
-import { createMap } from './map.js';
+import { createMap, setMapTheme } from './map.js';
 import { renderPlanner } from './planner.js';
 import { renderTripsDrawer, hideTripsDrawer } from './trips.js';
 import { toast } from './toast.js';
 
-installMotion();
 const map = createMap(document.getElementById('map') as HTMLElement);
+
+// --- Theme: paper by day, ink by night. The boot script in index.html has
+// already restored the saved choice before first paint; this keeps the
+// control, the document state and the browser chrome in agreement.
+type ThemeMode = 'paper' | 'night';
+const THEME_KEY = 'indev-theme';
+const themeToggle = document.getElementById('theme-toggle') as HTMLButtonElement | null;
+const themeLabel = themeToggle?.querySelector<HTMLElement>('.theme-label') ?? null;
+const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+const themePalette: Record<ThemeMode, string> = { paper: '#eef1ec', night: '#101512' };
+let themeMode: ThemeMode = document.documentElement.getAttribute('data-theme') === 'night' ? 'night' : 'paper';
+
+function paintTheme(mode: ThemeMode, syncMap = false): void {
+  themeMode = mode;
+  document.documentElement.setAttribute('data-theme', mode);
+  document.documentElement.classList.toggle('dark', mode === 'night');
+  if (syncMap) setMapTheme(map, mode);
+  if (themeMeta) themeMeta.setAttribute('content', themePalette[mode]);
+  if (themeLabel) themeLabel.textContent = mode;
+  if (themeToggle) {
+    themeToggle.setAttribute('aria-label', 'Night theme');
+    themeToggle.setAttribute('title', mode === 'night' ? 'Night theme' : 'Paper theme');
+    themeToggle.setAttribute('aria-pressed', String(mode === 'night'));
+  }
+}
+paintTheme(themeMode);
+themeToggle?.addEventListener('click', () => {
+  const next: ThemeMode = themeMode === 'night' ? 'paper' : 'night';
+  // Suppress every transition for the swap frame so colors flip, not smear.
+  document.documentElement.classList.add('theme-switching');
+  paintTheme(next, true);
+  void document.documentElement.offsetHeight;
+  requestAnimationFrame(() => document.documentElement.classList.remove('theme-switching'));
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* storage can be unavailable */ }
+});
 
 // Mode badge (top cluster): the synthetic-data label is always visible in
 // mock mode, over the map.
@@ -54,13 +81,6 @@ void (async () => {
 
 const planner = document.getElementById('planner-panel') as HTMLElement;
 const plannerController = renderPlanner(planner, map);
-// Decorative mascot + motion layer; reads the rendered DOM, never owns it.
-installDelight();
-installPlanningFx();
-installResultsFx();
-installAmbientFx();
-installDrawerFx();
-installAliveFx(map);
 
 const mobileViewport = window.matchMedia('(max-width: 720px)');
 const isMobile = (): boolean => mobileViewport.matches;
@@ -94,12 +114,52 @@ mobileViewport.addEventListener('change', () => {
 sheetFab?.addEventListener('click', () => {
   setSheetOpen(true);
   // Move focus into the sheet so keyboard/AT users land inside it.
-  const firstField = planner.querySelector<HTMLElement>('input, select, textarea, button');
+  const firstField = planner.querySelector<HTMLElement>('input, select, textarea');
   (firstField ?? planner).focus();
 });
 
+// Mobile sheet drag: pull the header down past 90px to dismiss (same target
+// as the chevron button); smaller pulls snap back. Pointer-capture keeps the
+// gesture single-pointer; the button itself never starts a drag.
+const sheetHeader = planner.querySelector<HTMLElement>('.sheet-header');
+let sheetDragStartY: number | null = null;
+sheetHeader?.addEventListener('pointerdown', (e) => {
+  if (!isMobile() || !planner.classList.contains('open')) return;
+  if ((e.target as Element).closest('button')) return;
+  sheetDragStartY = e.clientY;
+  sheetHeader.setPointerCapture(e.pointerId);
+});
+sheetHeader?.addEventListener('pointermove', (e) => {
+  if (sheetDragStartY == null) return;
+  planner.style.setProperty('--drag-y', `${Math.max(0, e.clientY - sheetDragStartY)}px`);
+});
+const endSheetDrag = (e: PointerEvent): void => {
+  if (sheetDragStartY == null) return;
+  const dy = e.clientY - sheetDragStartY;
+  sheetDragStartY = null;
+  planner.style.removeProperty('--drag-y');
+  if (dy > 90) planner.querySelector<HTMLButtonElement>('.sheet-dismiss')?.click();
+};
+sheetHeader?.addEventListener('pointerup', endSheetDrag);
+sheetHeader?.addEventListener('pointercancel', endSheetDrag);
+
 const drawer = document.getElementById('trips-drawer') as HTMLElement;
 const tripsButton = document.getElementById('trips-button') as HTMLButtonElement;
+
+// While the saved-trips drawer is open, the planner panel behind it is inert
+// (removed from tab order + AT). Synced from the drawer's hidden class so
+// every open/close path (button, compare launch, open trip, Escape) agrees.
+const tripsDrawerEl = document.getElementById('trips-drawer');
+if (tripsDrawerEl) {
+  const syncPlannerInert = (): void => {
+    planner.toggleAttribute('inert', !tripsDrawerEl.classList.contains('hidden'));
+  };
+  new MutationObserver(syncPlannerInert).observe(tripsDrawerEl, {
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+  syncPlannerInert();
+}
 tripsButton.addEventListener('click', () => {
   if (drawer.classList.contains('hidden')) {
     renderTripsDrawer(drawer, map, plannerController.loadSavedRoute);
@@ -126,3 +186,6 @@ window.addEventListener('keydown', (e) => {
     sheetFab?.focus();
   }
 });
+
+// Microinteractions: progressive enhancement, no framework.
+initMotion();

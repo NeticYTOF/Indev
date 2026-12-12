@@ -36,7 +36,7 @@ for (const action of ['save', 'delete'] as const) {
       await button.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     } else {
       await page.locator('#trips-button').click();
-      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
       await expect(page.locator('.trip-row')).toHaveCount(0);
     }
     const banner = page.locator('[data-storage-warning]');

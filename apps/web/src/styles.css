@@ -1,4 +1,11 @@
 /* ============================================================
+   LEGACY LAYER — the old "Milestone" skin, kept only for layout
+   contracts and behaviour hooks. Every visible rule is now
+   repainted in ui/atlas.css. Unlayered CSS always wins over this
+   layer, so the two can share class names without specificity wars.
+   ============================================================ */
+@layer legacy {
+/* ============================================================
    IndEV — "Milestone"
    ------------------------------------------------------------
    The Indian highway kilometre stone — white body, yellow cap,
@@ -342,14 +349,8 @@ html.boot-on .boot {
 
 /* Attribution: legible light-on-dark, provider attribution preserved.
    These selectors outrank MapLibre's compact rule. */
-.maplibregl-ctrl-attrib,
-.maplibregl-ctrl-attrib.maplibregl-compact {
-  font-size: 11px;
-  background-color: rgba(0, 0, 0, 0.85) !important;
-  color: var(--ink-3) !important;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-}
+/* Atlas owns the final appearance; this only keeps the text readable in
+   both themes while MapLibre's dark defaults are overridden last. */
 .maplibregl-ctrl-attrib a,
 .maplibregl-ctrl-attrib.maplibregl-compact a {
   color: var(--ink-2) !important;
@@ -3505,4 +3506,5 @@ body.comparing-trips .panel {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
 }

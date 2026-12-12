@@ -60,7 +60,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       fab.classList.remove('hidden');
       fab.setAttribute('aria-expanded', 'false');
       // Return focus to the control that owns the sheet state.
-      if (window.innerWidth <= 720) fab.focus();
+      fab.focus();
     }
   });
 
@@ -73,32 +73,93 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const savedReview = el(`<div class="saved-route-review hidden" role="status" aria-live="polite"></div>`);
   section.insertBefore(savedReview, form);
 
+  // "Change route" lives with the answer, not with the question: it takes
+  // the sheet back to the two search fields without clearing the plan.
+  root.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest('[data-edit-route]')) return;
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    root.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    window.setTimeout(() => {
+      originField.wrap.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    }, reduced ? 0 : 360);
+  });
+
   // ---- brand header: the product identity lives in the card ----
   const head = el(`
     <div class="planner-head">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 26 34" aria-hidden="true"><path d="M13 0C5.8 0 0 5.8 0 13v18a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V13C26 5.8 20.2 0 13 0Z" fill="currentColor"/><path class="cap" d="M13 0C5.8 0 0 5.8 0 13h26C26 5.8 20.2 0 13 0Z"/><rect x="7" y="20" width="12" height="2.4" rx="1.2" fill="#000"/><rect x="9" y="25" width="8" height="2.4" rx="1.2" fill="#000"/></svg></span>
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 16 26" fill="none"><path d="M8 11v4" stroke="currentColor" stroke-width="3"/><rect x="3.5" y="2" width="9" height="9" fill="currentColor"/><rect class="cap" x="3.5" y="15" width="9" height="9" fill="currentColor"/></svg></span>
       <span class="brand-name">IndEV</span>
-      <span class="brand-tag">EV routes across India</span>
+      <span class="brand-tag">charging routes · India</span>
     </div>
   `);
   form.appendChild(head);
 
-  const intro = el(`<p class="planner-intro">Fastest route, fewest charging stops, planned over live Statiq chargers.</p>`);
+  const intro = el(`<p class="planner-intro">Pick the cities, then set the charge you expect to leave with.</p>`);
   form.appendChild(intro);
 
-  const originField = makeSearchField('From', 'Delhi', 'origin', (hit) => {
+  const originField = makeSearchField('From', 'Start city, e.g. Delhi', 'origin', (hit) => {
     origin.hit = hit;
   });
-  const destField = makeSearchField('To', 'Jaipur', 'destination', (hit) => {
+  const destField = makeSearchField('To', 'Destination, e.g. Jaipur', 'destination', (hit) => {
     destination.hit = hit;
   });
 
   const routeFields = el(`<div class="route-fields"></div>`);
   routeFields.append(originField.wrap);
-  const swap = el(`<button type="button" class="planner-swap" aria-label="Swap origin and destination">⇅</button>`) as HTMLButtonElement;
+  const swap = el(`<button type="button" class="planner-swap" aria-label="Swap origin and destination"><span aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M5 2v11M2.4 4.6 5 2l2.6 2.6M11 14V3M8.4 11.4 11 14l2.6-2.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>`) as HTMLButtonElement;
   routeFields.appendChild(swap);
   routeFields.appendChild(destField.wrap);
   form.appendChild(routeFields);
+
+  // One tap for a common corridor. Both names are resolved through the same
+  // geocoder as typed text: a chip never invents coordinates.
+  // Curated short trips carry their own coordinates. They fill both fields
+  // instantly and never depend on a live geocoder being reachable.
+  const quickRoutes: Array<{ from: GeocodeHit; to: GeocodeHit }> = [
+    {
+      from: { name: 'Delhi', label: 'Delhi, India', lat: 28.6139, lon: 77.209, city: 'Delhi', state: 'Delhi', country: 'India' },
+      to: { name: 'Jaipur', label: 'Jaipur, Rajasthan, India', lat: 26.9124, lon: 75.7873, city: 'Jaipur', state: 'Rajasthan', country: 'India' },
+    },
+    {
+      from: { name: 'Mumbai', label: 'Mumbai, Maharashtra, India', lat: 19.076, lon: 72.8777, city: 'Mumbai', state: 'Maharashtra', country: 'India' },
+      to: { name: 'Pune', label: 'Pune, Maharashtra, India', lat: 18.5204, lon: 73.8567, city: 'Pune', state: 'Maharashtra', country: 'India' },
+    },
+    {
+      from: { name: 'Bengaluru', label: 'Bengaluru, Karnataka, India', lat: 12.9716, lon: 77.5946, city: 'Bengaluru', state: 'Karnataka', country: 'India' },
+      to: { name: 'Mysuru', label: 'Mysuru, Karnataka, India', lat: 12.2958, lon: 76.6394, city: 'Mysuru', state: 'Karnataka', country: 'India' },
+    },
+    {
+      from: { name: 'Chennai', label: 'Chennai, Tamil Nadu, India', lat: 13.0827, lon: 80.2707, city: 'Chennai', state: 'Tamil Nadu', country: 'India' },
+      to: { name: 'Puducherry', label: 'Puducherry, India', lat: 11.9416, lon: 79.8083, city: 'Puducherry', state: 'Puducherry', country: 'India' },
+    },
+    {
+      from: { name: 'Delhi', label: 'Delhi, India', lat: 28.6139, lon: 77.209, city: 'Delhi', state: 'Delhi', country: 'India' },
+      to: { name: 'Agra', label: 'Agra, Uttar Pradesh, India', lat: 27.1767, lon: 78.0081, city: 'Agra', state: 'Uttar Pradesh', country: 'India' },
+    },
+    {
+      from: { name: 'Ahmedabad', label: 'Ahmedabad, Gujarat, India', lat: 23.0225, lon: 72.5714, city: 'Ahmedabad', state: 'Gujarat', country: 'India' },
+      to: { name: 'Vadodara', label: 'Vadodara, Gujarat, India', lat: 22.3072, lon: 73.1812, city: 'Vadodara', state: 'Gujarat', country: 'India' },
+    },
+  ];
+  const shortTrips = el(`
+    <div class="quick-routes">
+      <span class="qr-label">Short trips</span>
+      <div class="qr-row">
+        ${quickRoutes.map((route, i) => `<button type="button" class="qr-chip" style="--qi:${i}" data-route="${i}" aria-label="Use ${route.from.name} to ${route.to.name}">${route.from.name} <span aria-hidden="true">→</span> ${route.to.name}</button>`).join('')}
+      </div>
+    </div>
+  `);
+  form.appendChild(shortTrips);
+  shortTrips.addEventListener('click', (event) => {
+    const chip = (event.target as Element | null)?.closest<HTMLButtonElement>('.qr-chip');
+    if (!chip) return;
+    const route = quickRoutes[Number(chip.dataset.route)];
+    if (!route) return;
+    originField.setHit(route.from);
+    destField.setHit(route.to);
+  });
 
   swap.addEventListener('click', () => {
     originField.invalidateSuggestions();
@@ -110,6 +171,8 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     destField.input.value = destination.hit?.label ?? '';
     originField.syncPicked(origin.hit != null);
     destField.syncPicked(destination.hit != null);
+    originField.syncClear();
+    destField.syncClear();
   });
 
   const errorBox = el(`<div class="error-box hidden" role="alert"></div>`);
@@ -163,6 +226,9 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   let defaultVehicle = 'tata-harrier-ev-75';
   let catalogState: 'loading' | 'ready' | 'unavailable' = 'loading';
   let pendingSavedVehicle: SavedRouteDraft['vehicle'] | null = null;
+  // Show the picker immediately with a loading option; the fetch rebuilds it
+  // with the real catalog. An empty row read as a broken form field.
+  buildVehicleSelect(vehicleRow, [], defaultVehicle, true);
   const addVehicleFallbackNote = (draft: SavedRouteDraft['vehicle'], reason: string): void => {
     const note = document.createElement('li');
     note.textContent = `${reason} Saved vehicle “${draft.label || 'unknown label'}” uses the custom inputs with its stored battery and real-world range; do not infer either from a claim.`;
@@ -235,7 +301,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         <span class="stepper-value" aria-live="polite">100%</span>
         <button type="button" class="stepper-btn" data-step="5" aria-label="Increase charge">＋</button>
       </div>
-      <div class="soc-gauge" aria-hidden="true">${'<span class="soc-cell"></span>'.repeat(10)}</div>
+      <div class="soc-gauge" aria-hidden="true">${'<span class="soc-cell"></span>'.repeat(20)}</div>
     </div>
   `);
   form.appendChild(socRow);
@@ -243,17 +309,10 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const socGauge = socRow.querySelector<HTMLElement>('.soc-gauge');
   const renderSoc = (): void => {
     socValue.textContent = `${startSoc}%`;
-    // Ten battery cells: each is 10%, a trailing 5% lights half a cell.
+    // One cell per five percentage points, matching the stepper.
+    const lit = Math.floor(startSoc / 5);
     socGauge?.querySelectorAll<HTMLElement>('.soc-cell').forEach((cell, i) => {
-      const level = startSoc - i * 10;
-      const wasOn = cell.classList.contains('on');
-      cell.classList.toggle('on', level >= 10);
-      cell.classList.toggle('half', level > 0 && level < 10);
-      if (!wasOn && level >= 10) {
-        cell.classList.remove('bump');
-        void cell.offsetWidth;
-        cell.classList.add('bump');
-      }
+      cell.classList.toggle('on', i < lit);
     });
     if (socGauge) socGauge.dataset.tone = startSoc >= 45 ? 'high' : startSoc >= 20 ? 'mid' : 'low';
     socRow.querySelectorAll<HTMLButtonElement>('.stepper-btn').forEach((b) => {
@@ -468,7 +527,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     return `AI-selective mode: corridor discovery found ${p.candidatesPlanned} unique chargers. ${p.candidatesProcessed} were checked by tool request; remaining work is unknown until the model finishes.`;
   };
 
-  section.appendChild(errorBox);
+  section.insertBefore(errorBox, form);
 
   const loadSavedRoute = (draft: SavedRouteDraft): boolean => {
     if (planInFlight) {
@@ -535,6 +594,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     const searchMode: 'smart' | 'thorough' = detail?.searchMode === 'smart' ? 'smart' : 'thorough';
     if (!origin.hit || !destination.hit) {
       showError(errorBox, 'Pick both a starting point and a destination from the suggestions first.');
+      (origin.hit ? destField.input : originField.input).focus();
       return;
     }
     const aiRequestEl = document.getElementById('ai-request') as HTMLTextAreaElement | null;
@@ -545,6 +605,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       const parsedCap = Number(capRaw);
       if (!Number.isFinite(parsedCap) || parsedCap <= 0) {
         showError(errorBox, 'Maximum charger power must be a positive number, or leave it blank for no limit.');
+        aiBox.querySelector<HTMLInputElement>('[data-ai-max-charger-kw]')?.focus();
         return;
       }
       maxChargerKw = parsedCap;
@@ -552,6 +613,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     const vehicleResult = readVehicleSelection(vehicleRow);
     if (vehicleResult.kind === 'invalid') {
       showError(errorBox, vehicleResult.reason);
+      vehicleRow.querySelector<HTMLElement>('input[data-real-world], select[data-vehicle]')?.focus();
       return;
     }
     // AI runs need a key: the server's own, or one saved on this device.
@@ -967,14 +1029,21 @@ export function onPlanAvailable(plan: TripPlan, map: maplibregl.Map, errorBox?: 
     document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
     document.getElementById('sheet-open')?.classList.add('hidden');
   }
-  // A disabled submit can drop keyboard focus to body during the wait.
-  // Reveal the completed summary in that case, but never take focus from
-  // another field/control the user deliberately reached while waiting.
-  if (document.activeElement === document.body) {
-    const results = panel.querySelector<HTMLElement>('.plan-results');
-    results?.setAttribute('tabindex', '-1');
-    results?.scrollIntoView({ block: 'start' });
-    results?.focus({ preventScroll: true });
+  // A successful plan should land on its answer, not leave the reader at the
+  // top of the form. Reveal the summary when focus is still on the submit
+  // control (or nowhere); never yank the viewport away from a field the user
+  // deliberately reached while the plan was running.
+  const results = panel.querySelector<HTMLElement>('.plan-results');
+  const active = document.activeElement;
+  const revealResults = active === document.body
+    || active === document.documentElement
+    || (active instanceof HTMLElement && active.matches('.planner-go, [data-thorough-plan], [data-ai-plan]'));
+  if (results && revealResults) {
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    results.setAttribute('tabindex', '-1');
+    results.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    results.focus({ preventScroll: true });
   }
 }
 
@@ -1022,30 +1091,42 @@ function readVehicleSelection(vehicleRow: HTMLElement): VehicleSelectionResult {
   return { kind: 'ok', vehicle: { entryId: entry, realWorldRangeKm: rw } };
 }
 
-function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string): void {
+function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string, loading = false): void {
   vehicleRow.innerHTML = '';
 
   const label = el(`<label class="vehicle-label" for="vehicle-select">Vehicle</label>`);
+  const grouped = new Map<string, VehicleCatalogEntry[]>();
+  for (const c of catalog) {
+    if (c.id === defaultId) continue;
+    const list = grouped.get(c.make) ?? [];
+    list.push(c);
+    grouped.set(c.make, list);
+  }
+  const options = [...grouped.entries()]
+    .map(
+      ([make, entries]) =>
+        `<optgroup label="${escapeHtml(make)}">${entries
+          .map(
+            (c) =>
+              `<option value="${c.id}">${escapeHtml(c.model)} (${escapeHtml(c.variantLabel)}) — claim ${c.claimedRangeKm} km</option>`,
+          )
+          .join('')}</optgroup>`,
+    )
+    .join('');
   const select = el(`
     <select class="select" id="vehicle-select" data-vehicle>
-      <option value="default">Tata Harrier EV (75 kWh) — default</option>
-      ${catalog
-        .filter((c) => c.id !== defaultId)
-        .map(
-          (c) =>
-            `<option value="${c.id}">${c.make} ${c.model} (${c.variantLabel}) — claim ${c.claimedRangeKm} km</option>`,
-        )
-        .join('')}
+      <option value="default">Tata Harrier EV · 75 kWh</option>
+      ${options}
+      ${loading ? '<option value="loading" disabled>Loading vehicles…</option>' : ''}
       <option value="custom">Custom vehicle…</option>
     </select>
   `) as unknown as HTMLSelectElement;
-  vehicleRow.append(label, select);
-
+  // The photo is a quiet footnote to the chooser: select first, then the car.
   const photoPanel = el(`<div class="vehicle-photo-panel" data-vehicle-photo></div>`);
   const claimNote = el(`<p class="hint vehicle-claim hidden"></p>`);
   const rangeWrap = el(`<div class="real-world-range hidden"></div>`);
   const customWrap = el(`<div class="custom-vehicle hidden"></div>`);
-  vehicleRow.append(photoPanel, claimNote, rangeWrap, customWrap);
+  vehicleRow.append(label, select, photoPanel, claimNote, rangeWrap, customWrap);
   const updatePhoto = (): void => {
     if (select.value === 'custom') renderVehiclePhoto(photoPanel, 'custom', 'Custom vehicle');
     else if (select.value === 'default') renderVehiclePhoto(photoPanel, defaultId, 'Tata Harrier EV (75 kWh)');
@@ -1103,8 +1184,14 @@ function makeSearchField(
   input: HTMLInputElement;
   invalidateSuggestions: () => void;
   setSavedPlace: (place: { label: string; lat: number; lon: number }) => void;
+  /** Resolve a well-known place name through the normal geocoder and pick it. */
+  setPlace: (query: string) => Promise<boolean>;
+  /** Pick a known place without a network round-trip. */
+  setHit: (hit: GeocodeHit) => void;
   /** Swap moves a resolved place between fields without an input event. */
   syncPicked: (isPicked: boolean) => void;
+  /** Keep the clear affordance in step after a programmatic value change. */
+  syncClear: () => void;
 } {
   const letter = field === 'origin' ? 'A' : 'B';
   const popupId = `place-options-${field}`;
@@ -1114,14 +1201,19 @@ function makeSearchField(
       <div class="search-box">
         <span class="search-icon" aria-hidden="true">${letter}</span>
         <input class="input" id="${popupId}-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${popupId}" placeholder="${placeholder}" aria-label="${labelText}" />
+        <button type="button" class="search-clear" aria-label="Clear ${labelText}" tabindex="-1" hidden><svg viewBox="0 0 12 12" aria-hidden="true" fill="none"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
         <div id="${popupId}" class="suggestions hidden" role="listbox" aria-label="${labelText} suggestions"></div>
       </div>
       <div class="place-nudge hidden" data-place-nudge></div>
+      <span class="visually-hidden" role="status" aria-live="polite" data-place-status></span>
     </div>
   `);
   const input = wrap.querySelector('input') as HTMLInputElement;
   const list = wrap.querySelector('.suggestions') as HTMLElement;
+  const placeStatus = wrap.querySelector('[data-place-status]') as HTMLElement;
   const nudge = wrap.querySelector('[data-place-nudge]') as HTMLElement;
+  const clearButton = wrap.querySelector('.search-clear') as HTMLButtonElement;
+  const syncClear = (): void => { clearButton.hidden = input.value.trim().length === 0; };
   // Latest suggestions for the CURRENT text; a nudge may offer the top one,
   // but nothing is ever picked without an explicit tap.
   let lastHits: GeocodeHit[] = [];
@@ -1131,6 +1223,7 @@ function makeSearchField(
     session.invalidate();
     input.value = h.label;
     picked = true;
+    syncClear();
     onPicked(h);
     hideList();
     hideNudge();
@@ -1195,6 +1288,7 @@ function makeSearchField(
   };
 
   input.addEventListener('input', () => {
+    syncClear();
     onPicked(null);
     picked = false;
     lastHits = [];
@@ -1220,6 +1314,7 @@ function makeSearchField(
         lastHits = hits;
         if (hits.length === 0) {
           list.innerHTML = `<div class="suggestion-item is-empty">No places found — try the nearest town.</div>`;
+          placeStatus.textContent = 'No places found. Try the nearest town.';
           showList();
           return;
         }
@@ -1231,13 +1326,14 @@ function makeSearchField(
           if (seen.has(key)) continue;
           seen.add(key);
           const index = seen.size - 1;
-          const item = el(`<button type="button" id="${optionId(index)}" class="suggestion-item" role="option" aria-selected="false">${escapeHtml(h.label)}</button>`);
+          const item = el(`<button type="button" tabindex="-1" id="${optionId(index)}" class="suggestion-item" role="option" aria-selected="false">${escapeHtml(h.label)}</button>`);
           // The session is complete on pick: pending stragglers must not
           // reopen the list over the finished selection.
           item.addEventListener('click', () => pickHit(h));
           item.addEventListener('mousemove', () => setActive(index));
           list.appendChild(item);
         }
+        placeStatus.textContent = `${seen.size} place${seen.size === 1 ? '' : 's'} found. Use arrow keys and Enter to pick.`;
         showList();
       } catch {
         // A stale request's error must not hide a NEWER query's list.
@@ -1283,6 +1379,13 @@ function makeSearchField(
     if (list.children.length > 0) showList();
   });
 
+  clearButton.addEventListener('click', () => {
+    input.value = '';
+    syncClear();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus({ preventScroll: true });
+  });
+
   // mobile: open panel when focusing search
   input.addEventListener('focus', () => {
     const panel = document.getElementById('planner-panel');
@@ -1302,6 +1405,7 @@ function makeSearchField(
     input.value = place.label;
     onPicked({ ...place, name: place.label, city: null, state: null, country: null });
     picked = true;
+    syncClear();
     hideNudge();
     input.dispatchEvent(new Event('picked'));
   };
@@ -1312,7 +1416,32 @@ function makeSearchField(
     hideNudge();
   };
 
-  return { wrap, input, invalidateSuggestions, setSavedPlace, syncPicked };
+  const setPlace = async (query: string): Promise<boolean> => {
+    const q = query.trim();
+    if (!q) return false;
+    invalidateSuggestions();
+    const token = session.begin();
+    input.value = q;
+    syncClear();
+    onPicked(null);
+    picked = false;
+    try {
+      const { hits } = await api.geocode(q);
+      if (!session.isCurrent(token)) return false;
+      const best = hits.find((h) => h.name.toLowerCase() === q.toLowerCase())
+        ?? hits.find((h) => h.label.toLowerCase().startsWith(q.toLowerCase()))
+        ?? hits[0];
+      if (!best) return false;
+      pickHit(best);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const setHit = (hit: GeocodeHit): void => { pickHit(hit); };
+
+  return { wrap, input, invalidateSuggestions, setSavedPlace, setPlace, setHit, syncPicked, syncClear };
 }
 
 function showError(box: HTMLElement, message: string): void {

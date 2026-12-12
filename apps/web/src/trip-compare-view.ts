@@ -33,7 +33,9 @@ export function renderTripComparisonWorkspace(
   }
   comparisonCleanup.get(results)?.();
   results.setAttribute('tabindex', '-1');
-  results.setAttribute('aria-label', 'Saved trip comparison');
+  // No aria-label here: the inner .compare-workspace section carries the
+  // "Saved trip comparison" landmark name; two nested regions sharing it
+  // fails landmark-unique.
   results.innerHTML = renderTripComparisonMarkup(comparison);
   document.body.classList.add('comparing-trips');
 

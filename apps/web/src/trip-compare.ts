@@ -350,7 +350,7 @@ function sideMarkup(side: ComparisonSide): string {
     `<div class="compare-card-actions">` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-compare-open="${side.slot}">Open route ${side.slot}</button>` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-compare-edit="${side.slot}">Edit route ${side.slot}</button>` +
-    `<button type="button" class="btn btn-compact btn-danger-ghost" data-variant="destructive" data-size="sm" data-compare-remove="${side.slot}">Remove ${side.slot}</button>` +
+    `<button type="button" class="btn btn-compact btn-danger-ghost" data-variant="destructive" data-size="sm" data-compare-remove="${side.slot}">Remove ${side.slot} and exit</button>` +
     `</div></article>`;
 }
 
@@ -380,7 +380,7 @@ export function renderTripComparisonMarkup(comparison: TripComparison): string {
     `<button type="button" class="btn btn-ghost" data-variant="outline" data-compare-download>Download comparison</button>` +
     `<button type="button" class="btn btn-ghost" data-variant="outline" data-compare-print>Print comparison</button>` +
     `</div></div>` +
-    `<div class="compare-context"><p class="hint">Stored planned facts from saved trips, not live charger status. Units: km, minutes, kWh, INR and %; B − A uses matching facts only. No automatic best route.</p>` +
+    `<div class="compare-context"><p class="hint">Stored planned facts from saved trips, not live charger status. Units: km, minutes, kWh, INR and %; B − A uses matching facts only. No automatic best route. On the map, solid green is A and dashed graphite is B, offset so overlapping roads stay readable.</p>` +
     notesMarkup(comparison.contextNotes, 'compare-notes') + `</div>` +
     `<div class="compare-grid">${sideMarkup(comparison.sides[0])}${differenceMarkup(comparison)}${sideMarkup(comparison.sides[1])}</div>` +
     `</section>`;

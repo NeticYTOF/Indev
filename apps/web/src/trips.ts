@@ -8,7 +8,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { SavedTrip } from '@indeev/core';
 import { api } from './api.js';
 import { el, escapeHtml } from './planner.js';
-import { clearTrip, drawTrip } from './map.js';
+import { clearTrip, drawComparisonRoutes, drawTrip } from './map.js';
 import { formatLegKm, tripLegs } from './leg-distance.js';
 import { stopDetailsMapOptions, wireStopDetailButtons, type StopDetailsTrip } from './stop-details.js';
 import {
@@ -63,7 +63,8 @@ const tripDrawerSession: {
   sort: TripListSort;
   source: TripSourceFilter;
   status: TripStatusFilter;
-} = { query: '', sort: 'newest', source: 'all', status: 'all' };
+  selectedIds: string[];
+} = { query: '', sort: 'newest', source: 'all', status: 'all', selectedIds: [] };
 
 interface DrawerSession {
   selectedIds: () => string[];
@@ -210,26 +211,32 @@ export function renderTripsDrawer(
       <label class="trip-search-label" for="trip-search">Search saved trips</label>
       <input id="trip-search" class="input trip-search" type="search" autocomplete="off" placeholder="Name, origin or destination" data-trip-search disabled>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-search-clear disabled>Clear search</button>
-      <label class="trip-sort-label" for="trip-sort">Sort</label>
-      <select id="trip-sort" class="select trip-sort" data-trip-sort disabled>
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
-        <option value="name">Name A–Z</option>
-      </select>
-      <label class="trip-sort-label" for="trip-source">Saved source</label>
-      <select id="trip-source" class="select trip-sort" data-trip-source disabled>
-        <option value="all">All sources</option>
-        <option value="live">Live</option>
-        <option value="synthetic">Synthetic</option>
-        <option value="unknown">Unknown</option>
-      </select>
-      <label class="trip-sort-label" for="trip-status">Saved plan status</label>
-      <select id="trip-status" class="select trip-sort" data-trip-status disabled>
-        <option value="all">All statuses</option>
-        <option value="ok">OK</option>
-        <option value="degraded">Degraded</option>
-        <option value="unknown">Unknown</option>
-      </select>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-sort">Sort</label>
+        <select id="trip-sort" class="select trip-sort" data-trip-sort disabled>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </div>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-source">Saved source</label>
+        <select id="trip-source" class="select trip-sort" data-trip-source disabled>
+          <option value="all">All sources</option>
+          <option value="live">Live</option>
+          <option value="synthetic">Synthetic</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-status">Saved plan status</label>
+        <select id="trip-status" class="select trip-sort" data-trip-status disabled>
+          <option value="all">All statuses</option>
+          <option value="ok">OK</option>
+          <option value="degraded">Degraded</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-filters-clear disabled>Clear all filters</button>
       <p class="trip-list-result-count" data-trip-result-count role="status" aria-live="polite"></p>
     </div>
@@ -274,9 +281,15 @@ export function renderTripsDrawer(
     if (clearFilters) clearFilters.disabled = searchQuery.length === 0 && sourceFilter === 'all' && statusFilter === 'all';
     if (entries.length === 0) {
       const filtered = searchQuery.trim().length > 0 || sourceFilter !== 'all' || statusFilter !== 'all';
-      list.appendChild(el(filtered
-        ? '<p class="hint">No saved trips match the current filters.</p>'
-        : '<p class="hint">No saved trips yet. Plan a route, then save it.</p>'));
+      if (filtered) {
+        const empty = el('<p class="hint">No saved trips match the current filters.</p>');
+        const clear = el(`<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-empty-clear-filters>Clear filters</button>`) as HTMLButtonElement;
+        clear.addEventListener('click', () => clearFilters?.click());
+        empty.after(clear);
+        list.append(empty, clear);
+      } else {
+        list.appendChild(el('<p class="hint">No saved trips yet. Plan a route, then save it.</p>'));
+      }
     } else {
       entries.forEach(({ trip, sourceIndex }) => {
         list.appendChild(renderTripRow(trip, sourceIndex, selected.has(sourceIndex), toggleSelection, map, drawer, loadSavedRoute));
@@ -289,6 +302,9 @@ export function renderTripsDrawer(
   const updateSelection = (announcement?: string): void => {
     updateHiddenSelectionNotice();
     const count = selected.size;
+    tripDrawerSession.selectedIds = [...selected]
+      .map((index) => loadedTrips[index]?.id)
+      .filter((id): id is string => typeof id === 'string');
     if (status) {
       status.textContent = `Compare selected (${count}/2)`;
       status.disabled = count !== 2;
@@ -368,6 +384,7 @@ export function renderTripsDrawer(
     const panel = document.getElementById('planner-panel') as HTMLElement;
     const returnToDrawer = (): void => {
       clearTripComparisonView();
+      clearTrip(map);
       drawer.classList.remove('hidden');
       document.getElementById('trips-button')?.setAttribute('aria-expanded', 'true');
       const compare = head.querySelector<HTMLButtonElement>('[data-compare-selected]');
@@ -408,6 +425,15 @@ export function renderTripsDrawer(
           }
         },
       });
+      const mapA = savedMapTrip(pair[0]);
+      const mapB = savedMapTrip(pair[1]);
+      if (mapA && mapB) drawComparisonRoutes(map, mapA, mapB);
+      else clearTrip(map);
+      if (window.innerWidth <= 720) {
+        panel.classList.add('open');
+        document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
+        document.getElementById('sheet-open')?.classList.add('hidden');
+      }
       if (focusSwap) root.querySelector<HTMLElement>('[data-compare-swap]')?.focus();
       else root.focus();
     };
@@ -425,7 +451,7 @@ export function renderTripsDrawer(
       const tripsKnown = Array.isArray(trips);
       loadedTrips = tripsKnown ? trips : [];
       selected.clear();
-      for (const id of options.selectedIds ?? []) {
+      for (const id of options.selectedIds ?? tripDrawerSession.selectedIds) {
         const index = loadedTrips.findIndex(trip => trip?.id === id);
         if (index >= 0 && selected.size < 2) selected.add(index);
       }
@@ -462,6 +488,35 @@ export function renderTripsDrawer(
   void load();
 }
 
+/** Mini route trace from the saved geometry itself (validated whole, then
+ * stride-downsampled for the ledger row). No geometry, no thumbnail. */
+function tripThumbnailSvg(geometryValue: unknown): string {
+  const geometry = savedRouteGeometry(geometryValue);
+  if (!geometry || geometry.length < 2) return '';
+  const stride = Math.max(1, Math.ceil(geometry.length / 60));
+  const sampled = geometry.filter((_, i) => i % stride === 0 || i === geometry.length - 1);
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const [lon, lat] of sampled) {
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  const spanLon = Math.max(maxLon - minLon, 1e-9);
+  const spanLat = Math.max(maxLat - minLat, 1e-9);
+  const scale = Math.min(56 / spanLon, 32 / spanLat);
+  const xOff = 4 + (56 - spanLon * scale) / 2;
+  const yOff = 4 + (32 - spanLat * scale) / 2;
+  const points = sampled
+    .map(([lon, lat]) => `${(xOff + (lon - minLon) * scale).toFixed(1)},${(36 - yOff - (lat - minLat) * scale).toFixed(1)}`)
+    .join(' ');
+  const xy = ([lon, lat]: [number, number]) =>
+    [xOff + (lon - minLon) * scale, 36 - yOff - (lat - minLat) * scale] as const;
+  const [ax, ay] = xy(sampled[0] as [number, number]);
+  const [bx, by] = xy(sampled[sampled.length - 1] as [number, number]);
+  return `<svg class="trip-thumb" viewBox="0 0 64 40" aria-hidden="true" focusable="false"><polyline points="${points}" fill="none"/><rect class="thumb-a" x="${(ax - 2).toFixed(1)}" y="${(ay - 2).toFixed(1)}" width="4" height="4"/><rect class="thumb-b" x="${(bx - 2).toFixed(1)}" y="${(by - 2).toFixed(1)}" width="4" height="4"/></svg>`;
+}
+
 function renderTripRow(
   trip: SavedTrip,
   index: number,
@@ -480,12 +535,13 @@ function renderTripRow(
   const row = el(`
     <div class="trip-row">
       <div class="trip-main">
-        <span class="trip-name">${safeText(raw.name)}</span>
+        ${tripThumbnailSvg(raw.geometry)}
+        <button type="button" class="trip-name" data-open-name title="Open this saved trip">${safeText(raw.name)}</button>
         <span class="trip-sub">
           ${safeText(record(raw.origin)?.label)} → ${safeText(record(raw.destination)?.label)}
           · ${safeInteger(raw.routeDistanceKm)} km
           · ${escapeHtml(countText)} ${escapeHtml(countLabel)}
-          · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}
+          · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}${typeof raw.createdAt === 'string' && Number.isFinite(Date.parse(raw.createdAt)) ? ` · ${escapeHtml(new Date(raw.createdAt).toLocaleDateString('en-IN'))}` : ''}
           ${raw.source === 'synthetic' ? '· <span class="synthetic-note">synthetic</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
           ${raw.status === 'degraded' ? '· <span class="degraded-note">degraded</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
         </span>
@@ -502,13 +558,15 @@ function renderTripRow(
 
   row.querySelector('[data-compare-toggle]')?.addEventListener('click', () => onCompareToggle(index));
 
-  row.querySelector('[data-open]')?.addEventListener('click', () => {
+  const openThisTrip = () => {
     clearTripComparisonView();
     drawer.classList.add('hidden'); // hide directly: focus lands on the
     document.getElementById('trips-button')?.setAttribute('aria-expanded', 'false');
     // trip summary below, not on the drawer's owner control
     openSavedTrip(trip, map, loadSavedRoute);
-  });
+  };
+  row.querySelector('[data-open]')?.addEventListener('click', openThisTrip);
+  row.querySelector('[data-open-name]')?.addEventListener('click', openThisTrip);
 
   row.querySelector('[data-return]')?.addEventListener('click', () => {
     clearTripComparisonView();
@@ -534,6 +592,22 @@ function renderTripRow(
     // duplicate DELETE (the 404 it gets would toast a false 'Could not
     // delete' right after the first one succeeded).
     if (!btn || btn.disabled) return;
+    // Two-step confirm: deletion is permanent, so the first click only
+    // arms the button (with a Cancel beside it); the second click deletes.
+    if (btn.dataset.armed !== '1') {
+      btn.dataset.armed = '1';
+      btn.textContent = 'Confirm delete';
+      const cancel = el(`<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-delete-cancel>Cancel</button>`) as HTMLButtonElement;
+      cancel.addEventListener('click', () => {
+        delete btn.dataset.armed;
+        btn.textContent = 'Delete';
+        cancel.remove();
+        btn.focus({ preventScroll: true });
+      });
+      btn.after(cancel);
+      cancel.focus({ preventScroll: true });
+      return;
+    }
     btn.disabled = true;
     try {
       const res = await api.deleteTrip(trip.id);
@@ -553,11 +627,17 @@ function renderTripRow(
       } else {
         if (warning) drawer.querySelector('.drawer-head')?.after(storageWarningElement(warning));
         btn.disabled = false;
+        delete btn.dataset.armed;
+        btn.textContent = 'Delete';
+        row.querySelector('[data-delete-cancel]')?.remove();
         if (document.activeElement === document.body) btn.focus();
         toast('Could not delete the trip.', 'bad');
       }
     } catch {
       btn.disabled = false;
+      delete btn.dataset.armed;
+      btn.textContent = 'Delete';
+      row.querySelector('[data-delete-cancel]')?.remove();
       if (document.activeElement === document.body) btn.focus();
       toast('Could not delete the trip.', 'bad');
     }
@@ -670,6 +750,7 @@ function renderSavedSummary(
       <div class="strip-cell"><span class="strip-num">${escapeHtml(formatDuration(safeNumber(totals.chargeTimeMin)))}</span><span class="strip-label">Charging time</span></div>
     </div>
     <div class="plan-actions saved-briefing-actions">
+      <button type="button" class="btn btn-ghost" data-variant="outline" data-back-saved>← Saved trips</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-return-saved>Plan return trip</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-edit-saved>Edit route</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-itinerary-export>Journey itinerary (HTML)</button>
@@ -718,6 +799,11 @@ function renderSavedSummary(
     </div>
   `;
   if (details) wireStopDetailButtons(details.map, details.trip, '.saved-stop [data-saved-stop-details]');
+
+  results.querySelector('[data-back-saved]')?.addEventListener('click', () => {
+    const owner = document.getElementById('trips-button');
+    if (owner && owner.getAttribute('aria-expanded') !== 'true') owner.click();
+  });
 
   results.querySelector('[data-return-saved]')?.addEventListener('click', () => {
     if (loadSavedRoute(buildReturnRouteDraft(trip))) {

@@ -39,7 +39,7 @@ test(`completed synthetic plan remains usable without map style at ${viewport.wi
 test('latest queued route draws once when the delayed local style becomes ready', async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('https://tiles.openfreemap.org/styles/dark', async (route) => {
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, async (route) => {
     await held;
     await route.fulfill({ json: { version: 8, sources: {}, layers: [
       { id: 'background', type: 'background', paint: { 'background-color': '#101827' } },

@@ -121,7 +121,7 @@ test('provenance filters survive reopen and delete refresh without restoring sel
   await expect(page.locator('[data-compare-selected]')).toHaveText('Compare selected (0/2)');
 
   await page.locator('.trip-row').filter({ hasText: 'Zulu' })
-    .getByRole('button', { name: 'Delete', exact: true }).click();
+    .getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('button', { name: 'Confirm delete', exact: true }).click();
   await expect.poll(() => deletePath).toBe('/api/trips/zulu');
   await expect(page.locator('[data-trip-source]')).toHaveValue('live');
   await expect(page.locator('[data-trip-status]')).toHaveValue('degraded');

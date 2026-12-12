@@ -578,13 +578,13 @@ function installFieldStates(): void {
   });
 }
 
-const QUICK_ROUTES: ReadonlyArray<readonly [string, string, string]> = [
-  ['Delhi', 'Jaipur', '🏰'],
-  ['Mumbai', 'Pune', '🌧️'],
-  ['Bengaluru', 'Mysuru', '🌴'],
-  ['Chennai', 'Puducherry', '🌊'],
-  ['Delhi', 'Agra', '🕌'],
-  ['Ahmedabad', 'Vadodara', '🪁'],
+const QUICK_ROUTES: ReadonlyArray<readonly [string, string]> = [
+  ['Delhi', 'Jaipur'],
+  ['Mumbai', 'Pune'],
+  ['Bengaluru', 'Mysuru'],
+  ['Chennai', 'Puducherry'],
+  ['Delhi', 'Agra'],
+  ['Ahmedabad', 'Vadodara'],
 ];
 
 /**
@@ -597,8 +597,8 @@ function installQuickRoutes(): void {
   if (!routeFields || document.querySelector('.quick-routes')) return;
   const wrap = document.createElement('div');
   wrap.className = 'quick-routes';
-  wrap.innerHTML = `<span class="qr-label" aria-hidden="true">or try a classic</span><div class="qr-row">${QUICK_ROUTES.map(([a, b, e], i) =>
-    `<button type="button" class="qr-chip" style="--qi:${i}" data-from="${a}" data-to="${b}" aria-label="Search ${a} to ${b}"><span aria-hidden="true">${e}</span> ${a} → ${b}</button>`).join('')}</div>`;
+  wrap.innerHTML = `<span class="qr-label">Short trips</span><div class="qr-row">${QUICK_ROUTES.map(([a, b], i) =>
+    `<button type="button" class="qr-chip" style="--qi:${i}" data-from="${a}" data-to="${b}" aria-label="Search ${a} to ${b}">${a} <span aria-hidden="true">→</span> ${b}</button>`).join('')}</div>`;
   routeFields.after(wrap);
   let pendingTo: string | null = null;
   const fromInput = document.querySelector<HTMLInputElement>('.search-field[data-field="origin"] input');
@@ -617,7 +617,6 @@ function installQuickRoutes(): void {
     chip.classList.add('pressed');
     pendingTo = chip.dataset.to ?? null;
     typeInto(fromInput, chip.dataset.from ?? '');
-    react('cheer', 'quickRoute', { hold: 1200, force: true });
   });
   fromInput?.addEventListener('picked', () => {
     if (!pendingTo || !toInput) return;

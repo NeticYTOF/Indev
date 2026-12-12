@@ -79,7 +79,11 @@ export function renderPlanPanel(
         <span class="arrow">→</span>
         <span class="destination">${destinationLabel}</span>
       </div>
-      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · your real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · claim ${safeIntegerText(vehicle?.claimedRangeKm)} km (mfr)` : ''}</div>
+      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · claim ${safeIntegerText(vehicle?.claimedRangeKm)} km (mfr)` : ''}</div>
+      <button type="button" class="plan-edit" data-edit-route>
+        <svg viewBox="0 0 14 14" aria-hidden="true" fill="none"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Change route
+      </button>
     </div>
   `);
   results.appendChild(head);
@@ -100,14 +104,15 @@ export function renderPlanPanel(
   }
 
   // ---- hero trip strip ----
+  const finalSocPct = safeNumber(totals.finalSocPct);
   const strip = el(`
     <div class="trip-strip">
       <div class="strip-cell"><span class="strip-num">${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}</span><span class="strip-label">Total time</span></div>
       <div class="strip-cell"><span class="strip-num">${safeIntegerText(raw.routeDistanceKm)}<span class="unit">km</span></span><span class="strip-label">Distance</span></div>
       <div class="strip-cell"><span class="strip-num">${escapeHtml(stopCount)}</span><span class="strip-label">${escapeHtml(stopCountLabel)}</span></div>
       <div class="strip-cell"><span class="strip-num">${escapeHtml(formatDuration(safeNumber(totals.chargeTimeMin)))}</span><span class="strip-label">Charging time</span></div>
-      <div class="strip-cell"><span class="strip-num">${safeNumber(totals.estPriceInr) != null ? escapeHtml(formatInr(safeNumber(totals.estPriceInr) as number)) : '—'}</span><span class="strip-label">Est. cost</span></div>
-      <div class="strip-cell accent"><span class="strip-num">${safeSocText(totals.finalSocPct)}<span class="unit">%</span></span><span class="strip-label">Arrival charge</span></div>
+      <div class="strip-cell"><span class="strip-num">${safeNumber(totals.estPriceInr) != null ? escapeHtml(formatInr(safeNumber(totals.estPriceInr) as number)) : 'Unknown'}</span><span class="strip-label">Est. cost</span></div>
+      <div class="strip-cell ${finalSocPct != null && finalSocPct < 25 ? 'warn' : 'accent'}"><span class="strip-num">${safeSocText(totals.finalSocPct)}<span class="unit">%</span></span><span class="strip-label">Arrival charge</span></div>
     </div>
   `);
   results.appendChild(strip);
@@ -131,7 +136,7 @@ export function renderPlanPanel(
       }).join('') + '</div>';
   const actions = el(`
     <div class="plan-actions">
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-save>Trip is not saved yet — click to save</button>
+      <button type="button" class="btn btn-ghost" data-variant="outline" data-save>Save this trip</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-export>Animated export</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-itinerary-export>Journey itinerary (HTML)</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-print>Print itinerary</button>
@@ -184,6 +189,7 @@ export function markTripDeleted(id: string): void {
     if (button.dataset.savedTripId !== id) continue;
     button.disabled = false;
     button.textContent = button.dataset.unsavedLabel ?? 'Trip is not saved yet — click to save';
+    button.parentElement?.querySelector('[data-view-saved]')?.remove();
     delete button.dataset.savedTripId;
     delete button.dataset.unsavedLabel;
   }
@@ -221,6 +227,14 @@ function wirePlanActions(actions: HTMLElement, plan: TripPlan): void {
       }
       if (savedTripId) { btn.dataset.savedTripId = savedTripId; btn.dataset.unsavedLabel = originalLabel; }
       btn.textContent = 'Saved to your trips';
+      if (!actions.querySelector('[data-view-saved]')) {
+        const viewSaved = el(`<button type="button" class="btn btn-ghost" data-variant="outline" data-view-saved>View saved trips</button>`) as HTMLButtonElement;
+        viewSaved.addEventListener('click', () => {
+          const owner = document.getElementById('trips-button');
+          if (owner && owner.getAttribute('aria-expanded') !== 'true') owner.click();
+        });
+        btn.after(viewSaved);
+      }
       const warning = storageWarningText(response);
       if (warning) actions.after(storageWarningElement(`Trip saved. ${warning}`));
       toast(warning ? `Trip saved. ${warning}` : 'Trip saved.', warning ? 'warn' : 'info', warning ? 12_000 : 4_200);

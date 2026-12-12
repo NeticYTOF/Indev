@@ -137,7 +137,7 @@ test('invalid saved geometry is omitted whole and never trimmed into a route', a
 
 test('valid saved [lat, lon] tuple geometry draws the route while a missing stop list stays Unknown', async ({ page }) => {
   await blockOutside(page);
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, (route) => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
   }));
   const trip = {
