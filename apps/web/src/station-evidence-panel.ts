@@ -249,7 +249,7 @@ export function renderStationEvidencePanel(options: EvidencePanelOptions): strin
   const label = typeof rawLabel === 'string' && rawLabel.trim().length > 0 ? rawLabel : 'this station';
   return `<details class="station-evidence" data-station-evidence data-station-id="${escapeHtml(String(stationId ?? ''))}">` +
     `<summary><span class="evidence-summary-title">Charger evidence for ${escapeHtml(label)}</span>` +
-    `<span class="hint">Open to inspect planned facts; fetching is a separate explicit action.</span></summary>` +
+    `<span class="hint">What the plan knows about this charger.</span></summary>` +
     `<div class="station-evidence-body">` +
     plannedEvidenceMarkup(options) +
     `<section class="evidence-section" aria-label="Manual station status">` +
