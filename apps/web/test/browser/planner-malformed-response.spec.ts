@@ -33,7 +33,7 @@ async function pickPlaces(page: import('@playwright/test').Page) {
 }
 
 async function localMapStyle(page: import('@playwright/test').Page) {
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, (route) => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
   }));
 }

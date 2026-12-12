@@ -16,6 +16,7 @@ scripts/probe-vocab-out.json
 
 # Temp UI-verification launchers and logs
 .tmp-*
+TEMP/
 
 # Browser regression artifacts
 test-results/

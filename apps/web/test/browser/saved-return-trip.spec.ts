@@ -74,7 +74,7 @@ test('saved summary Return clears the forward map and results before review', as
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, (route) => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
   }));
   const unexpected: string[] = [];

@@ -42,17 +42,17 @@
 .ai-settings {
   border: 1px solid var(--line-2);
   border-radius: var(--r-md);
-  background: #000;
+  background: var(--paper-2);
   overflow: hidden;
   transition: border-color 260ms ease;
 }
 .ai-settings[open] { border-color: var(--line-3); }
 .ai-settings.nudge { animation: ai-nudge 620ms cubic-bezier(.2, .8, .2, 1); }
 @keyframes ai-nudge {
-  0% { border-color: var(--cap); box-shadow: 0 0 0 0 rgba(255, 199, 44, 0.45); }
+  0% { border-color: var(--cap); box-shadow: 0 0 0 0 var(--line-strong); }
   40% { transform: translateX(-3px); }
   60% { transform: translateX(3px); }
-  100% { border-color: var(--line-3); box-shadow: 0 0 0 10px rgba(255, 199, 44, 0); transform: none; }
+  100% { border-color: var(--line-3); box-shadow: 0 0 0 8px transparent; transform: none; }
 }
 
 .ai-settings-summary {
@@ -85,7 +85,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid var(--line-3);
   color: var(--ink-3);
   transition: color 240ms ease, border-color 240ms ease, background 240ms ease;

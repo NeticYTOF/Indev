@@ -210,26 +210,32 @@ export function renderTripsDrawer(
       <label class="trip-search-label" for="trip-search">Search saved trips</label>
       <input id="trip-search" class="input trip-search" type="search" autocomplete="off" placeholder="Name, origin or destination" data-trip-search disabled>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-search-clear disabled>Clear search</button>
-      <label class="trip-sort-label" for="trip-sort">Sort</label>
-      <select id="trip-sort" class="select trip-sort" data-trip-sort disabled>
-        <option value="newest">Newest first</option>
-        <option value="oldest">Oldest first</option>
-        <option value="name">Name A–Z</option>
-      </select>
-      <label class="trip-sort-label" for="trip-source">Saved source</label>
-      <select id="trip-source" class="select trip-sort" data-trip-source disabled>
-        <option value="all">All sources</option>
-        <option value="live">Live</option>
-        <option value="synthetic">Synthetic</option>
-        <option value="unknown">Unknown</option>
-      </select>
-      <label class="trip-sort-label" for="trip-status">Saved plan status</label>
-      <select id="trip-status" class="select trip-sort" data-trip-status disabled>
-        <option value="all">All statuses</option>
-        <option value="ok">OK</option>
-        <option value="degraded">Degraded</option>
-        <option value="unknown">Unknown</option>
-      </select>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-sort">Sort</label>
+        <select id="trip-sort" class="select trip-sort" data-trip-sort disabled>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </div>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-source">Saved source</label>
+        <select id="trip-source" class="select trip-sort" data-trip-source disabled>
+          <option value="all">All sources</option>
+          <option value="live">Live</option>
+          <option value="synthetic">Synthetic</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
+      <div class="trip-filter">
+        <label class="trip-sort-label" for="trip-status">Saved plan status</label>
+        <select id="trip-status" class="select trip-sort" data-trip-status disabled>
+          <option value="all">All statuses</option>
+          <option value="ok">OK</option>
+          <option value="degraded">Degraded</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-filters-clear disabled>Clear all filters</button>
       <p class="trip-list-result-count" data-trip-result-count role="status" aria-live="polite"></p>
     </div>
@@ -480,12 +486,12 @@ function renderTripRow(
   const row = el(`
     <div class="trip-row">
       <div class="trip-main">
-        <span class="trip-name">${safeText(raw.name)}</span>
+        <button type="button" class="trip-name" data-open-name title="Open this saved trip">${safeText(raw.name)}</button>
         <span class="trip-sub">
           ${safeText(record(raw.origin)?.label)} → ${safeText(record(raw.destination)?.label)}
           · ${safeInteger(raw.routeDistanceKm)} km
           · ${escapeHtml(countText)} ${escapeHtml(countLabel)}
-          · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}
+          · ${escapeHtml(formatDuration(safeNumber(totals.totalTimeMin)))}${typeof raw.createdAt === 'string' && Number.isFinite(Date.parse(raw.createdAt)) ? ` · ${escapeHtml(new Date(raw.createdAt).toLocaleDateString('en-IN'))}` : ''}
           ${raw.source === 'synthetic' ? '· <span class="synthetic-note">synthetic</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
           ${raw.status === 'degraded' ? '· <span class="degraded-note">degraded</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
         </span>
@@ -502,13 +508,15 @@ function renderTripRow(
 
   row.querySelector('[data-compare-toggle]')?.addEventListener('click', () => onCompareToggle(index));
 
-  row.querySelector('[data-open]')?.addEventListener('click', () => {
+  const openThisTrip = () => {
     clearTripComparisonView();
     drawer.classList.add('hidden'); // hide directly: focus lands on the
     document.getElementById('trips-button')?.setAttribute('aria-expanded', 'false');
     // trip summary below, not on the drawer's owner control
     openSavedTrip(trip, map, loadSavedRoute);
-  });
+  };
+  row.querySelector('[data-open]')?.addEventListener('click', openThisTrip);
+  row.querySelector('[data-open-name]')?.addEventListener('click', openThisTrip);
 
   row.querySelector('[data-return]')?.addEventListener('click', () => {
     clearTripComparisonView();

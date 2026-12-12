@@ -139,7 +139,9 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     const H = Math.round(plot.clientHeight);
     if (W < 40 || H < 40 || W === width) return;
     width = W;
-    x = scaleLinear().domain([0, totalKm]).range([M.left, W - M.right]);
+    // 3% end padding: the destination point sits off the plot edge so the
+    // final segment reads as a reading, not a wall. Scrub clamps to totalKm.
+    x = scaleLinear().domain([0, totalKm * 1.03]).range([M.left, W - M.right]);
     y = scaleLinear().domain([0, 100]).range([H - M.bottom, M.top]);
     // Linear between facts: a smoothing curve could overshoot a real reading.
     const linePath = line<ChargePoint>().x((d) => x(d.km)).y((d) => y(d.soc))(series) ?? '';
@@ -154,7 +156,7 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
       `<g class="cc-grid">${yTicks.map((t) => `<line x1="${M.left}" x2="${W - M.right}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>` +
       `<g class="cc-yaxis">${yTicks.map((t) => `<text x="${M.left - 8}" y="${y(t)}" dy="0.32em">${t}</text>`).join('')}</g>` +
       `<g class="cc-xaxis">${xTicks.map((t) => `<text x="${x(t)}" y="${H - 6}">${t}</text>`).join('')}` +
-        `<text x="${W - M.right}" y="${H - 6}" class="cc-x-end">${Math.round(totalKm)} km</text></g>` +
+        `<text x="${x(totalKm)}" y="${H - 6}" class="cc-x-end">${Math.round(totalKm)} km</text></g>` +
       `<path class="cc-area" d="${areaPath}"/>` +
       `<path class="cc-line" d="${linePath}" pathLength="1"/>` +
       `<g class="cc-stops">${stops.map((p, i) => `<circle class="cc-stop" data-kind="${p.kind}" style="--i:${i >> 1}" cx="${x(p.km)}" cy="${y(p.soc)}" r="4"/>`).join('')}</g>` +

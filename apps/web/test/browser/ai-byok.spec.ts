@@ -34,7 +34,7 @@ async function wired(page: Page, health: Record<string, unknown> = {}): Promise<
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
+  await page.route(/https:\/\/tiles\.openfreemap\.org\/styles\/.*/, (route) => route.fulfill({
     json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
   }));
   await page.route('**/api/health', (route) => route.fulfill({

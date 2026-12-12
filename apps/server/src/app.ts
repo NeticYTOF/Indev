@@ -1430,7 +1430,7 @@ function mockPlan(
     ],
     stops: [
       {
-        station: mockStationView(9101, 'Statiq Highway Plaza', 195),
+        station: mockStationView(9101, 'Statiq Highway Plaza', 195, origin, destination),
         chainageKm: 198,
         legKm: 198,
         detourKm: 0.4,
@@ -1444,7 +1444,7 @@ function mockPlan(
         departureEtaMin: 212,
       },
       {
-        station: mockStationView(9102, 'Tata Power Charge Zone', 402),
+        station: mockStationView(9102, 'Tata Power Charge Zone', 402, origin, destination),
         chainageKm: 405,
         legKm: 207,
         detourKm: 1.1,
@@ -1472,14 +1472,27 @@ function mockPlan(
   } as TripPlan;
 }
 
-function mockStationView(stationId: number, name: string, chainageKm: number) {
-  // positions along the straight mock route for map rendering
+function mockStationView(
+  stationId: number,
+  name: string,
+  chainageKm: number,
+  origin?: { lat: number; lon: number },
+  destination?: { lat: number; lon: number },
+) {
+  // Positions lie on the straight mock route between the requested endpoints,
+  // so markers sit on the drawn line for any origin/destination pair.
+  // Without endpoints (station-search mock) keep the fixed reference line.
+  const fallback = { lat: 27.7 + chainageKm * 0.001, lon: 76.6 + chainageKm * 0.001 };
+  const t = origin && destination ? Math.min(Math.max(chainageKm / 415.2, 0), 1) : null;
+  const pos = t != null && origin && destination
+    ? { lat: origin.lat + (destination.lat - origin.lat) * t, lon: origin.lon + (destination.lon - origin.lon) * t }
+    : fallback;
   return {
     stationId,
     name,
     brand: name.toLowerCase().includes('tata') ? 'tata' : 'statiq',
-    lat: 27.7 + chainageKm * 0.001,
-    lon: 76.6 + chainageKm * 0.001,
+    lat: pos.lat,
+    lon: pos.lon,
     address: 'Highway side, NH 48',
     city: 'Kotputli',
     hours: '00:00 To 23:59',

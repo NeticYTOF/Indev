@@ -79,7 +79,11 @@ export function renderPlanPanel(
         <span class="arrow">→</span>
         <span class="destination">${destinationLabel}</span>
       </div>
-      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · your real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · claim ${safeIntegerText(vehicle?.claimedRangeKm)} km (mfr)` : ''}</div>
+      <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · claim ${safeIntegerText(vehicle?.claimedRangeKm)} km (mfr)` : ''}</div>
+      <button type="button" class="plan-edit" data-edit-route>
+        <svg viewBox="0 0 14 14" aria-hidden="true" fill="none"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Change route
+      </button>
     </div>
   `);
   results.appendChild(head);
@@ -131,7 +135,7 @@ export function renderPlanPanel(
       }).join('') + '</div>';
   const actions = el(`
     <div class="plan-actions">
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-save>Trip is not saved yet — click to save</button>
+      <button type="button" class="btn btn-ghost" data-variant="outline" data-save>Save this trip</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-export>Animated export</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-itinerary-export>Journey itinerary (HTML)</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-print>Print itinerary</button>

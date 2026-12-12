@@ -83,14 +83,14 @@ test("late DELETE of an old saved trip does not mutate a newer plan result", asy
   for (const name of ["From", "To"]) { await page.getByRole("combobox", { name, exact: true }).fill("Delhi"); await page.locator(".suggestions:not(.hidden) .suggestion-item").first().click(); }
   await page.getByRole("button", { name: "Plan route", exact: true }).click();
   const save = page.locator("[data-save]");
-  await expect(save).toHaveText("Trip is not saved yet — click to save");
+  await expect(save).toHaveText("Save this trip");
   await save.click(); await expect(save).toHaveText("Saved to your trips");
   const oldButton = (await save.elementHandle())!;
   await page.locator("#trips-button").click(); await page.locator(".trip-row").filter({ hasText: "Fixture" }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(() => deleteA).toBe(1);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Plan route", exact: true }).click(); await expect.poll(() => planCalls).toBe(2);
-  const currentSave = page.locator("[data-save]"); await expect(currentSave).toHaveText("Trip is not saved yet — click to save");
+  const currentSave = page.locator("[data-save]"); await expect(currentSave).toHaveText("Save this trip");
   await currentSave.click(); await expect(currentSave).toHaveText("Saved to your trips");
   const facts = await page.locator(".plan-results").innerText(), stamp = await currentSave.getAttribute("data-saved-trip-id");
   expect(stamp).toBe(planB.id); expect(stamp).not.toBe(planA.id);

@@ -1,20 +1,13 @@
 /* ============================================================
-   IndEV UI kit: Basecoat (shadcn/ui components, no React) compiled by
-   Tailwind v4, themed for true AMOLED black.
-
-   - Only Tailwind's theme layer is loaded. Its preflight reset and
-     utility scanning stay off, so the app's own layout CSS is untouched.
-   - Basecoat lives in @layer components. App CSS is unlayered and loads
-     after this file, so any app rule that targets the same element wins.
-     Component looks (buttons, inputs, selects, badges, kbd, tooltips)
-     therefore come from here, and the app CSS only lays things out.
-   - Solid colours only: no gradients anywhere.
+   IndEV UI kit: Basecoat (shadcn/ui primitives, no React).
+   Tokens for the two inks of the route sheet: paper (day) and
+   night (the same sheet under a lamp). ui/atlas.css builds on
+   these; this file only keeps the primitives in the same room.
    ============================================================ */
 
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'basecoat-css/base/base.css';
-/* Only the components the app renders; the rest of the kit is left out. */
 @import 'basecoat-css/components/button.css';
 @import 'basecoat-css/components/input.css';
 @import 'basecoat-css/components/native-select.css';
@@ -24,88 +17,130 @@
 @import 'basecoat-css/components/progress.css';
 @import 'basecoat-css/components/skeleton.css';
 @import 'basecoat-css/components/tooltip.css';
-/* The vega look, cut to the same components by basecoat-subset.ts. */
 @import './generated/basecoat-vega.css';
 
-/* shadcn tokens -> AMOLED. `html.dark` outranks Basecoat's `.dark`. */
-html.dark {
-  --radius: 0.75rem;
-  --background: #000000;
-  --foreground: #f5f5f2;
-  --card: #0a0a0a;
-  --card-foreground: #f5f5f2;
-  --popover: #0a0a0a;
-  --popover-foreground: #f5f5f2;
-  /* primary is the milestone-cap yellow: the one accent */
-  --primary: #ffc72c;
-  --primary-foreground: #000000;
-  --secondary: #141414;
-  --secondary-foreground: #f5f5f2;
-  --muted: #141414;
-  --muted-foreground: #8d8d87;
-  --accent: #1a1a1a;
-  --accent-foreground: #f5f5f2;
-  --destructive: #ff5c5c;
-  --border: #222222;
-  --input: #2a2a2a;
-  --ring: #ffc72c;
-  --chart-1: #ffc72c;
-  --chart-2: #f5f5f2;
-  --chart-3: #4ade80;
-  --chart-4: #ff9f43;
-  --chart-5: #ff5c5c;
+/* Default: Atlas Paper (light) */
+:root,
+html[data-theme='paper'] {
+  --radius: 0.125rem;
+  --background: #eef1ec;
+  --foreground: #121713;
+  --card: #f8faf6;
+  --card-foreground: #121713;
+  --popover: #f8faf6;
+  --popover-foreground: #121713;
+  --primary: #0b5d3f;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e8e1;
+  --secondary-foreground: #121713;
+  --muted: #e6ebe5;
+  --muted-foreground: #4d5b52;
+  --accent: #dcebe3;
+  --accent-foreground: #121713;
+  --destructive: #b3261e;
+  --border: #ccd5cd;
+  --input: #aebbb1;
+  --ring: #0b5d3f;
+  --chart-1: #0b5d3f;
+  --chart-2: #121713;
+  --chart-3: #66736a;
+  --chart-4: #946200;
+  --chart-5: #b3261e;
+  color-scheme: light;
+}
+
+/* Night Slate (dark) */
+html.dark,
+html[data-theme='night'] {
+  --radius: 0.125rem;
+  --background: #101512;
+  --foreground: #edf2ec;
+  --card: #161d18;
+  --card-foreground: #edf2ec;
+  --popover: #161d18;
+  --popover-foreground: #edf2ec;
+  --primary: #63d6a3;
+  --primary-foreground: #06140d;
+  --secondary: #1e2720;
+  --secondary-foreground: #edf2ec;
+  --muted: #1a221c;
+  --muted-foreground: #a9b5ac;
+  --accent: #1c2a22;
+  --accent-foreground: #edf2ec;
+  --destructive: #f08b7f;
+  --border: #2c3730;
+  --input: #55665a;
+  --ring: #63d6a3;
+  --chart-1: #63d6a3;
+  --chart-2: #edf2ec;
+  --chart-3: #9baaa0;
+  --chart-4: #e3b45f;
+  --chart-5: #f08b7f;
   color-scheme: dark;
 }
 
 @layer components {
-  /* Buttons: Basecoat variants, retuned for black. No sheen, no glare:
-     a colour change on hover, a 1px press, a ring on focus. */
   .btn {
     cursor: pointer;
-    font-family: inherit;
+    font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
     line-height: 1.25;
+    border-radius: 6px;
+    box-shadow: none;
     transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: translateY(0.5px);
   }
   .btn[data-variant='outline'] {
     background: transparent;
+    color: var(--foreground);
     border-color: var(--input);
     box-shadow: none;
   }
   .btn[data-variant='outline']:hover:not(:disabled) {
-    background: #111111;
-    border-color: #3b3b3b;
+    background: var(--secondary);
+    border-color: var(--border-strong, var(--input));
+  }
+  .btn[data-variant='secondary'] {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+    border-color: var(--border);
   }
   .btn[data-variant='secondary']:hover:not(:disabled) {
-    background: #1c1c1c;
+    background: var(--accent);
+    border-color: var(--input);
   }
   .btn:not([data-variant]):hover:not(:disabled),
   .btn[data-variant='primary']:hover:not(:disabled) {
-    background: #ffd35e;
+    background: var(--accent-strong, #9d2f15);
   }
   .btn[data-variant='destructive'] {
     background: transparent;
+    color: var(--destructive);
+    border-color: var(--bad-border, var(--destructive));
   }
   .btn[data-variant='destructive']:hover:not(:disabled) {
-    background: rgba(255, 92, 92, 0.12);
+    background: var(--bad-soft, rgba(163, 38, 26, 0.08));
   }
   .btn[data-size='sm'] {
-    font-size: 12.5px;
+    font-size: 12px;
+    height: 2rem;
+    padding-inline: 0.7rem;
   }
   .btn[data-size='lg'] {
-    height: 3rem;
-    padding-inline: 1.25rem;
-    font-size: 15px;
-    font-weight: 600;
-    border-radius: 0.875rem;
+    height: 2.75rem;
+    padding-inline: 1.15rem;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 6px;
   }
-  /* a link-styled button keeps its text colour even when it is an <a> */
   a.btn {
     text-decoration: none;
   }
@@ -114,23 +149,22 @@ html.dark {
     cursor: not-allowed;
   }
 
-  /* Form controls use the shadcn input look; `.input`/`.select`/`.textarea`
-     are added in markup. Sizes are a touch larger than the default because
-     the planner is a touch-first form. */
   .input,
   select.select,
   .textarea {
     width: 100%;
-    font: inherit;
+    font-family: var(--font, 'Geist Sans', system-ui, sans-serif);
     color: var(--foreground);
-    background-color: #0a0a0a;
+    background-color: var(--card);
     border-color: var(--input);
+    border-radius: 6px;
+    box-shadow: none;
   }
   .input:not([type='range']),
   select.select {
-    height: 2.75rem;
+    height: 2.5rem;
     font-size: 14px;
-    padding-inline: 0.875rem;
+    padding-inline: 0.75rem;
   }
   select.select {
     padding-inline-end: 2.25rem;
@@ -138,20 +172,21 @@ html.dark {
   .input:hover:not(:focus):not(:disabled),
   select.select:hover:not(:focus):not(:disabled),
   .textarea:hover:not(:focus):not(:disabled) {
-    border-color: #3b3b3b;
+    border-color: var(--line-3, #9e937f);
   }
   .input:focus-visible,
   select.select:focus-visible,
   .textarea:focus-visible {
-    background-color: #000;
+    background-color: var(--card);
+    border-color: var(--primary);
+    outline: 2px solid color-mix(in srgb, var(--primary) 22%, transparent);
+    outline-offset: 0;
   }
   select.select option {
-    background: #0a0a0a;
+    background: var(--card);
     color: var(--foreground);
   }
 
-  /* Basecoat's toast stack is not used (the app has a single live toast),
-     so its `.toast` absolute positioning must not leak onto the app's toast. */
   #toast-root .toast {
     position: relative;
     inset: auto;
