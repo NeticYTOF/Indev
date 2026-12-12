@@ -832,7 +832,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     if (!gate.tryBegin()) return;
     planInFlight = true;
     setFormBusy(true);
-    setLoading(true, serverIsMock === null ? 'Planning route…' : serverIsMock ? 'Planning synthetic route…' : 'Planning live route…');
+    setLoading(true, serverIsMock === null ? 'Planning route…' : serverIsMock ? 'Planning mock route…' : 'Planning live route…');
     setActionsBusy(true);
     hideError(errorBox);
     startBusy();
