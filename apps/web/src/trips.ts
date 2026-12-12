@@ -216,18 +216,18 @@ export function renderTripsDrawer(
         <option value="oldest">Oldest first</option>
         <option value="name">Name A–Z</option>
       </select>
-      <label class="trip-sort-label" for="trip-source">Saved source</label>
+      <label class="trip-sort-label" for="trip-source">Data</label>
       <select id="trip-source" class="select trip-sort" data-trip-source disabled>
-        <option value="all">All sources</option>
+        <option value="all">Any data</option>
         <option value="live">Live</option>
-        <option value="synthetic">Synthetic</option>
+        <option value="synthetic">Mock</option>
         <option value="unknown">Unknown</option>
       </select>
-      <label class="trip-sort-label" for="trip-status">Saved plan status</label>
+      <label class="trip-sort-label" for="trip-status">Plan status</label>
       <select id="trip-status" class="select trip-sort" data-trip-status disabled>
         <option value="all">All statuses</option>
         <option value="ok">OK</option>
-        <option value="degraded">Degraded</option>
+        <option value="degraded">Partial</option>
         <option value="unknown">Unknown</option>
       </select>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-filters-clear disabled>Clear all filters</button>
@@ -644,7 +644,7 @@ function renderSavedSummary(
     : 'Unknown';
   results.innerHTML = `
     <div class="banners">
-      ${raw.source === 'synthetic' ? '<div class="banner banner-synthetic">Synthetic saved trip (mock data).</div>' : ''}
+      ${raw.source === 'synthetic' ? '<div class="banner banner-synthetic">Mock plan — not live charger data.</div>' : ''}
       ${raw.status === 'degraded' ? '<div class="banner banner-warn">This plan was saved with partial charger coverage (degraded).</div>' : ''}
       ${mapOmitted ? '<div class="banner banner-warn">Saved route geometry or stop coordinates were invalid or unavailable; no map route was drawn. The saved trip was not changed.</div>' : ''}
       ${stationsKnown ? '' : '<div class="banner banner-warn">Stored stop list is Unknown — this saved trip\'s itinerary is incomplete.</div>'}
