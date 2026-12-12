@@ -115,7 +115,7 @@ test('live status is fetched only on an explicit click, once per click', async (
   const sheet = page.getByRole('dialog', { name: 'Statiq Highway Plaza' });
   await expect(sheet).toBeVisible();
   expect(calls).toBe(0);
-  const fetchButton = sheet.getByRole('button', { name: 'Fetch live status' });
+  const fetchButton = sheet.getByRole('button', { name: 'Check live status' });
   // Two synchronous clicks in one task: the in-flight guard must collapse them.
   await fetchButton.evaluate((button) => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await expect(fetchButton).toBeDisabled();

@@ -419,7 +419,7 @@ test('synthetic manual evidence stays visibly labelled as a fixture', async ({ p
   const details = page.locator('.stop-card').first().locator('[data-station-evidence]');
   await page.getByRole('button', { name: 'Revalidate', exact: true }).first().click();
   const result = details.locator('[data-station-evidence-fetched] [data-station-evidence-result]');
-  await expect(result).toContainText('Synthetic station — fixed sample, not live charger data.');
+  await expect(result).toContainText('Mock station — sample data, not live charger data.');
   await expect(details.locator('[data-station-evidence-status]')).toContainText('availability is not guaranteed live');
   await details.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('station-evidence-synthetic-mobile.png') });
