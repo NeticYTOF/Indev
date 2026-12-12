@@ -1364,17 +1364,11 @@ function renderUnexpectedFailure(box: HTMLElement, serverMessage: string): void 
   const detail = document.createElement('p');
   detail.className = 'error-detail';
   detail.textContent = 'Nothing was saved and no plan was made. Try again in a moment.';
-  // The raw server string is not an explanation a driver can act on, so it
-  // stays available but folded away instead of leading the message.
-  const more = document.createElement('details');
-  more.className = 'error-more';
-  const summary = document.createElement('summary');
-  summary.textContent = 'What the server said';
-  const raw = document.createElement('p');
-  raw.className = 'error-raw';
-  raw.textContent = serverMessage;
-  more.append(summary, raw);
-  box.append(title, detail, more);
+  // Never render the server's raw string here. An upstream error can carry
+  // request data or a credential, and this path is exactly where arbitrary
+  // text lands, so the message stays a fixed, safe sentence.
+  void serverMessage;
+  box.append(title, detail);
   box.classList.remove('hidden');
   box.scrollIntoView({ block: 'start' });
 }

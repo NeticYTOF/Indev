@@ -3560,23 +3560,3 @@ body.comparing-trips .panel {
     min-width: 44px;
   }
 }
-
-
-/* --- pass 5: folded server detail on generic failures ------------------ */
-.error-more {
-  margin-top: 8px;
-}
-.error-more > summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--ink-3);
-  list-style-position: inside;
-}
-.error-more > summary:hover {
-  color: var(--ink-2);
-}
-.error-more .error-raw {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
