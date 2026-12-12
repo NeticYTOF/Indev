@@ -518,7 +518,7 @@ function notDeterminedFromStop(budget: UpstreamBudget, stats: RunProgressStats):
   if (budget.stopped === 'auth') {
     return new PlanningError(
       `Plan not determined: the charger API rejected this run's credentials (401/403) ${attempts}.${coverage}` +
-        " No plan was produced and no trip was saved. Check the server's STATIQ_API_TOKEN.",
+        " No plan was produced and no trip was saved. Check the server's charger-API credentials.",
       'not_determined',
       'auth',
     );

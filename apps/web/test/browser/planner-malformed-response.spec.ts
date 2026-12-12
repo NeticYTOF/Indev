@@ -118,7 +118,8 @@ for (const mode of ['plan', 'ai'] as const) {
     await button.click();
     await expect(page.locator('.pin-origin')).toHaveCount(0);
     await expect(page.locator('.plan-results')).toHaveCount(0);
-    await expect(page.locator('.error-box')).toContainText('malformed');
+    await expect(page.locator('.error-box')).toContainText('The planner could not finish this run');
+    await expect(page.locator('.error-box')).not.toContainText('malformed');
     await expect(button).toBeEnabled();
     await expect(button).toBeFocused();
     await button.click();
