@@ -260,7 +260,7 @@ export function buildJourneyBriefingData(plan: JourneyBriefingSource): JourneyBr
     departSocPct: startSocPct,
     note: startSocPct == null
       ? 'Starting charge not recorded.'
-      : 'Starting charge from the validated plan request.',
+      : 'Starting charge',
   }];
   stops.forEach((stop) => {
     battery.push({
@@ -399,16 +399,10 @@ export function renderJourneyBriefingMarkup(
 ): string {
   const data = buildJourneyBriefingData(plan);
   const legItems = data.legs.map((leg) => {
-    const basis = leg.distanceBasis === 'totals-chainage'
-      ? 'Derived from planned route chainage and detour'
-      : leg.distanceBasis === 'stop-leg'
-        ? 'Includes detour in both directions'
-        : leg.distanceBasis === 'route-total' ? 'Whole route total' : 'Not available from plan facts';
     return `<li class="journey-leg" data-leg-kind="${leg.kind}">` +
       `<span class="journey-leg-place">${html(leg.fromLabel)} <span aria-hidden="true">→</span> ${html(leg.toLabel)}</span>` +
       `<span class="journey-leg-distance">${kilometres(leg.distanceKm)}</span>` +
-      `<span class="journey-leg-eta">${arrivalOffset(leg.etaAtArrivalMin)}</span>` +
-      `<span class="hint">${basis}</span></li>`;
+      `<span class="journey-leg-eta">${arrivalOffset(leg.etaAtArrivalMin)}</span></li>`;
   }).join('');
 
   const batteryItems = data.battery.map((point) => `<li class="journey-battery-point" data-kind="${point.kind}">` +
