@@ -2607,6 +2607,12 @@ details:not([open]) *::after {
   justify-content: center;
   text-align: center;
   white-space: normal;
+  /* The UI kit pins buttons to flex: 0 0 auto, so a long
+     "Google Maps directions - A -> B" label ran 49px past its card on a
+     phone and was clipped by the panel. Let it shrink and wrap instead. */
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Rail relief for cards whose content is taller than the rail. */
