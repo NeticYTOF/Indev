@@ -3,7 +3,7 @@
   █  ██ ▀▄██ ██  █  ██      ▀█▀
  ▀▀▀ ▀▀   ▀▀ ▀▀▀▀   ▀▀▀▀▀    ▀
 
-indev is an ev route planner for india. you type where your starting and where your going, pick your car and how much battery you have, and it plans the whole trip with real charging stops pulled live from statiq chargers along the way. its like abrp but made for indian roads and indian cars, with a pure black amoled look and a little mascot called chhotu who reacts to everything you do.
+indev is an ev route planner for india. you type where your starting and where your going, pick your car and how much battery you have, and it plans the whole trip with real charging stops pulled live from statiq chargers along the way. its like abrp but made for indian roads and indian cars, with a pure black amoled look built around the white and yellow kilometre stones on indian highways. the stone in the corner shows where youre headed and, once planned, how far it is.
 
 how to use it. just open https://indeev.vercel.app in any browser, on your phone or your laptop. thats it, nothing to install. type a from and a to, drag the battery gauge to your current charge and hit plan. youll get the route on the map, every charging stop in order, how long each leg is and roughly what battery youll have when you arrive.
 

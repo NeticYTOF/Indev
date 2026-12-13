@@ -1,0 +1,932 @@
+/* ================================================================
+   IndEV — "National Highway"
+   ----------------------------------------------------------------
+   One idea: the Indian NH kilometre stone and the road signs around
+   it. Stone white, cap yellow, tarmac black. Overpass (a Highway
+   Gothic descendant) for words, Overpass Mono for figures. Yellow is
+   reserved for the one thing to do next, the route, and the active
+   stop. Structure comes from hairlines and spacing, not glow, dashes
+   or decoration. Loaded last: it owns the cascade.
+   ================================================================ */
+
+/* Screen only: the print itinerary keeps its own stylesheet. */
+@media screen {
+
+
+:root,
+html.dark {
+  --font: 'Overpass', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --display: 'Overpass', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-dot: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ink: #f5f5f2;
+  --ink-2: #b6b6b0;
+  --ink-3: #8d8d87;
+  --ink-4: #6e6e69;
+  --stone: #f5f5f2;
+
+  --surface-1: #0b0b0b;
+  --surface-2: #111111;
+  --surface-3: #181818;
+  --line: #1c1c1c;
+  --line-2: #262626;
+  --line-3: #363636;
+
+  --r-xl: 14px;
+  --r-lg: 12px;
+  --r-md: 10px;
+  --r-sm: 8px;
+  --r-xs: 4px;
+  --radius: 0.625rem;
+
+  --foreground: #f5f5f2;
+  --muted-foreground: #8d8d87;
+  --border: #1c1c1c;
+  --input: #2a2a2a;
+}
+
+body {
+  font-family: var(--font);
+  font-feature-settings: 'kern' 1;
+  letter-spacing: 0;
+}
+
+/* Figures line up everywhere a number matters. */
+.strip-num, .stepper-value, .stop-tariff, .soc-value, .leg-pill-km,
+.briefing-summary dd, .briefing-itinerary td, .journey-leg-distance,
+.cc-readout, .stop-body strong, .trip-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Section labels: small, tracked, like the lettering on a sign gantry. */
+.search-label, .vehicle-label, #soc-label, .strip-label, .cc-sub,
+.briefing-summary dt, .journey-briefing h4, .stops-title, .brand-tag {
+  font-family: var(--mono);
+}
+
+/* ---------------------------------------------------------------
+   Retired decoration (mascots, night scenes, glows, gimmick fx)
+   --------------------------------------------------------------- */
+.mascot-dock, .hero-stage, .drawer-mascot, .empty-road, .fxd-garage,
+.chhotu .ch-bubble, .route-car, .rb-car, .fxr-exit, .fxr-flow,
+.fxp-sky, .fxp-sweep, .fxp-bolts, .fxp-poles, .fxp-beam, .fxp-exhaust,
+.fxp-car, .fxp-edge, .fxp-link, .vehicle-stage-floor, .vehicle-stage-spot,
+.vehicle-photo-reflection, .field-nudge, .stop-marker-orbit, .fxp-wave,
+.fxr-batt, .brand-name::after {
+  display: none !important;
+}
+.brand-name::after { content: none !important; }
+
+/* ---------------------------------------------------------------
+   The kilometre stone
+   --------------------------------------------------------------- */
+.ms {
+  --w: 62px;
+  width: var(--w);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  pointer-events: none;
+}
+.ms-sm { --w: 52px; }
+.ms-cap {
+  height: calc(var(--w) * 0.46);
+  background: var(--cap);
+  border-radius: calc(var(--w) / 2) calc(var(--w) / 2) 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: calc(var(--w) * 0.05);
+}
+.ms-cap-text {
+  font: 800 calc(var(--w) * 0.17)/1 var(--font);
+  letter-spacing: 0.06em;
+  color: #000;
+}
+.ms-face {
+  background: var(--stone);
+  color: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--w) * 0.09) 3px calc(var(--w) * 0.1);
+  gap: calc(var(--w) * 0.04);
+  min-height: calc(var(--w) * 0.78);
+  justify-content: center;
+}
+.ms-town {
+  font: 800 calc(var(--w) * 0.15)/1.05 var(--font);
+  letter-spacing: 0.02em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.ms-town[data-empty] { color: #8a8983; }
+.ms-km { display: flex; align-items: baseline; gap: 2px; line-height: 1; }
+.ms-km b {
+  font: 800 calc(var(--w) * 0.29)/1 var(--font);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ms-km i {
+  font: 700 calc(var(--w) * 0.13)/1 var(--font);
+  font-style: normal;
+}
+.ms:not([data-has-km]) .ms-km b { color: #8a8983; }
+.ms-plinth {
+  height: calc(var(--w) * 0.1);
+  margin: 0 calc(var(--w) * -0.06);
+  background: #2b2b2b;
+  border-radius: 1px;
+}
+.ms-flip { animation: ms-flip 320ms var(--ease) both; }
+@keyframes ms-flip {
+  from { transform: translateY(40%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .ms-flip { animation: none; } }
+
+/* ---------------------------------------------------------------
+   Panel + brand header
+   --------------------------------------------------------------- */
+#planner-panel.panel {
+  background: #000;
+  border-right: 1px solid var(--line);
+}
+#planner-panel .planner-head {
+  display: grid !important;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 16px;
+  row-gap: 6px;
+  align-items: end;
+  padding: 6px 0 18px;
+  margin: 0 0 4px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+#planner-panel .planner-head .brand-mark { display: none !important; }
+#planner-panel .planner-head .brand-name {
+  grid-column: 1; grid-row: 1;
+  font: 800 30px/1 var(--font) !important;
+  letter-spacing: -0.025em !important;
+  color: var(--ink);
+  align-self: end;
+}
+#planner-panel .planner-head .brand-tag {
+  grid-column: 1; grid-row: 2;
+  font-size: 11px !important;
+  font-weight: 500;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase;
+  color: var(--ink-3) !important;
+  margin: 0 !important;
+  align-self: start;
+  justify-self: start;
+  text-align: left;
+}
+#planner-panel .planner-head .ms-slot {
+  grid-column: 2; grid-row: 1 / span 2;
+  align-self: end;
+  margin-bottom: -19px; /* the plinth sits on the header rule */
+}
+
+#planner-panel .planner-intro {
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  color: var(--ink-2) !important;
+  max-width: 34ch;
+  margin: 0 !important;
+  letter-spacing: 0 !important;
+  font-weight: 400 !important;
+}
+
+/* ---------------------------------------------------------------
+   Form: labels, place fields, swap
+   --------------------------------------------------------------- */
+#planner-panel .search-label,
+#planner-panel .vehicle-label,
+#planner-panel #soc-label {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase;
+  color: var(--ink-3) !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  display: block;
+}
+
+#planner-panel .route-fields {
+  display: grid !important;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  position: relative;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+#planner-panel .route-fields::before,
+#planner-panel .route-fields::after { display: none !important; }
+#planner-panel .search-field { position: relative; margin: 0 !important; padding: 0 !important; }
+#planner-panel .search-box { position: relative; }
+#planner-panel .search-icon {
+  position: absolute !important;
+  left: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 22px !important;
+  height: 22px !important;
+  display: grid !important;
+  place-items: center;
+  border-radius: 4px !important;
+  background: #1a1a1a !important;
+  border: 1px solid var(--line-3) !important;
+  color: var(--ink-2) !important;
+  font: 600 11px/1 var(--mono) !important;
+  box-shadow: none !important;
+  z-index: 2;
+  margin: 0 !important;
+}
+#planner-panel .search-icon::before,
+#planner-panel .search-icon::after { display: none !important; }
+#planner-panel .search-field[data-field='destination'] .search-icon {
+  background: var(--stone) !important;
+  border-color: var(--stone) !important;
+  color: #000 !important;
+}
+#planner-panel .search-box .input {
+  padding-left: 46px !important;
+  padding-right: 40px !important;
+  height: 48px !important;
+  font-size: 15px !important;
+  font-weight: 500;
+  border-radius: var(--r-sm) !important;
+  background: #0b0b0b !important;
+  border: 1px solid var(--line-2) !important;
+  box-shadow: none !important;
+}
+#planner-panel .search-box .input::placeholder { color: #5f5e59; font-weight: 400; }
+#planner-panel .search-box .input:hover:not(:focus) { border-color: var(--line-3) !important; }
+#planner-panel .search-box .input:focus,
+#planner-panel .search-box .input:focus-visible {
+  border-color: var(--ink-2) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(242, 241, 236, 0.08) !important;
+  background: #000 !important;
+}
+#planner-panel .search-field[data-picked] .search-box .input {
+  border-color: var(--line-3) !important;
+  background: #0b0b0b !important;
+}
+#planner-panel .field-tick {
+  right: 12px !important;
+  width: 18px !important;
+  height: 18px !important;
+}
+#planner-panel .field-tick svg circle,
+#planner-panel .field-tick svg rect { fill: transparent !important; }
+
+#planner-panel .planner-swap {
+  position: absolute !important;
+  right: 10px !important;
+  top: 50% !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: translateY(-50%) !important;
+  margin-top: 3px !important;
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 6px !important;
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  color: var(--ink-2) !important;
+  font: 500 14px/1 var(--font) !important;
+  z-index: 3;
+  box-shadow: none !important;
+  display: grid !important;
+  place-items: center;
+  padding: 0 !important;
+}
+#planner-panel .planner-swap:hover { color: var(--ink) !important; border-color: var(--ink-3) !important; }
+
+/* Suggestions */
+#planner-panel .suggestions {
+  background: #0b0b0b !important;
+  border: 1px solid var(--line-3) !important;
+  border-radius: var(--r-sm) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.9) !important;
+  padding: 4px !important;
+}
+#planner-panel .suggestion-item {
+  border-radius: 6px !important;
+  font-size: 14px !important;
+}
+#planner-panel .suggestion-item:not(.is-empty)[aria-selected='true'],
+#planner-panel .suggestion-item:not(.is-empty):hover { background: #1a1a1a !important; }
+
+/* ---------------------------------------------------------------
+   Vehicle + photo
+   --------------------------------------------------------------- */
+#planner-panel .planner-form { gap: 22px !important; }
+#planner-panel .vehicle-row { margin: 0 !important; }
+#planner-panel .vehicle { width: 100%; }
+#planner-panel #vehicle-select {
+  width: 100% !important;
+  max-width: none !important;
+  height: 48px !important;
+  font-size: 15px !important;
+  font-weight: 500;
+  border-radius: var(--r-sm) !important;
+  border: 1px solid var(--line-2) !important;
+  background-color: #0b0b0b !important;
+}
+#planner-panel .vehicle-photo-panel { margin-top: 10px !important; width: 100% !important; max-width: none !important; }
+#planner-panel .vehicle-photo-card {
+  margin: 0 !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--r-sm) !important;
+  background: #070707 !important;
+  overflow: hidden;
+  box-shadow: none !important;
+}
+#planner-panel .vehicle-stage {
+  height: 118px !important;
+  background: #070707 !important;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#planner-panel .vehicle-stage::before,
+#planner-panel .vehicle-stage::after { display: none !important; }
+#planner-panel .vehicle-stage-car {
+  position: static !important;
+  transform: none !important;
+  animation: none !important;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+#planner-panel .vehicle-photo-image {
+  max-height: 108px !important;
+  width: auto !important;
+  max-width: 82% !important;
+  object-fit: contain;
+  filter: none !important;
+}
+#planner-panel .vehicle-photo-credit {
+  display: flex !important;
+  gap: 12px;
+  padding: 8px 12px !important;
+  border-top: 1px solid var(--line);
+  font: 400 11px/1.3 var(--mono) !important;
+  color: var(--ink-4) !important;
+  background: #000 !important;
+}
+#planner-panel .vehicle-photo-link { color: var(--ink-3) !important; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-3); }
+#planner-panel .vehicle-photo-link:hover { color: var(--ink) !important; }
+
+/* ---------------------------------------------------------------
+   Current charge
+   --------------------------------------------------------------- */
+#planner-panel .soc-row { margin: 0 !important; padding: 0 !important; border: 0 !important; }
+#planner-panel .stepper {
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-sm) !important;
+  background: #0b0b0b !important;
+  overflow: hidden;
+}
+#planner-panel .stepper-btn {
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ink-2) !important;
+}
+#planner-panel .stepper-btn:hover:not(:disabled) { background: #161616 !important; color: var(--ink) !important; }
+#planner-panel .stepper-value {
+  font: 700 17px/1 var(--mono) !important;
+  letter-spacing: 0 !important;
+  color: var(--ink) !important;
+}
+#planner-panel .soc-gauge { gap: 3px !important; }
+#planner-panel .soc-cell {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  background: #1b1b1b !important;
+}
+#planner-panel .soc-cell.on { background: var(--stone) !important; }
+#planner-panel .soc-gauge[data-tone='mid'] .soc-cell.on { background: var(--soc-mid) !important; }
+#planner-panel .soc-gauge[data-tone='low'] .soc-cell.on { background: var(--soc-low) !important; }
+
+/* ---------------------------------------------------------------
+   Primary action
+   --------------------------------------------------------------- */
+#planner-panel .planner-go {
+  height: 52px !important;
+  border-radius: var(--r-sm) !important;
+  font: 800 16px/1 var(--font) !important;
+  letter-spacing: 0.01em !important;
+  box-shadow: none !important;
+  background: var(--cap) !important;
+  color: #000 !important;
+}
+#planner-panel .planner-go:hover:not(:disabled) { background: #ffd35e !important; }
+#planner-panel .planner-go::before,
+#planner-panel .planner-go::after { display: none !important; }
+#planner-panel .planner-go .go-label::after { content: none !important; }
+
+/* ---------------------------------------------------------------
+   Results: header, ribbon, stat board
+   --------------------------------------------------------------- */
+.banner {
+  border-radius: var(--r-sm) !important;
+  border-style: solid !important;
+  font-size: 13px !important;
+}
+.banner-synthetic {
+  background: transparent !important;
+  border: 1px solid rgba(169, 182, 255, 0.28) !important;
+  color: #c3ccff !important;
+}
+
+.plan-results .plan-head {
+  display: grid !important;
+  grid-template-columns: auto 1fr;
+  column-gap: 16px;
+  align-items: end;
+  padding: 8px 0 18px !important;
+  margin: 0 0 18px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  background: none !important;
+}
+.plan-results .plan-head::before,
+.plan-results .plan-head::after { display: none !important; }
+.plan-results .plan-head .ms-slot { grid-row: 1 / span 2; margin-bottom: -19px; }
+.plan-results .plan-route {
+  display: flex !important;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 !important;
+  border: 0 !important;
+}
+.plan-results .plan-route::before,
+.plan-results .plan-route::after { display: none !important; }
+.plan-results .plan-route .origin {
+  font: 500 13px/1.35 var(--font) !important;
+  color: var(--ink-3) !important;
+  letter-spacing: 0 !important;
+}
+.plan-results .plan-route .origin::before { content: 'from '; color: var(--ink-4); }
+.plan-results .plan-route .arrow { display: none !important; }
+.plan-results .plan-route .destination {
+  font: 800 22px/1.15 var(--font) !important;
+  letter-spacing: -0.015em !important;
+  color: var(--ink) !important;
+}
+.plan-results .plan-vehicle {
+  grid-column: 2;
+  font: 400 12px/1.4 var(--mono) !important;
+  color: var(--ink-3) !important;
+  margin-top: 6px !important;
+}
+
+/* A → B ribbon: a plain schematic, no dashes, no cartoon car */
+.trip-ribbon { margin: 4px 0 20px !important; padding: 0 !important; }
+.trip-ribbon .rb-track { gap: 0 !important; align-items: center; }
+.trip-ribbon .rb-leg {
+  height: 2px !important;
+  background: var(--line-3) !important;
+  border: 0 !important;
+}
+.trip-ribbon .rb-leg i { display: none !important; }
+.trip-ribbon .rb-node {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 4px !important;
+  font: 600 11px/1 var(--mono) !important;
+  box-shadow: none !important;
+  background: #1a1a1a !important;
+  color: var(--ink-2) !important;
+  border: 1px solid var(--line-3) !important;
+  display: grid !important;
+  place-items: center;
+}
+.trip-ribbon .rb-node::before,
+.trip-ribbon .rb-node::after { display: none !important; }
+.trip-ribbon .rb-b { background: var(--stone) !important; color: #000 !important; border-color: var(--stone) !important; }
+.trip-ribbon .rb-stop {
+  border-radius: 50% !important;
+  background: var(--cap) !important;
+  border-color: var(--cap) !important;
+  color: #000 !important;
+}
+.trip-ribbon .rb-stop svg { width: 11px; height: 11px; }
+
+/* Stat board: one bordered table, figures in mono */
+.trip-strip {
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-md) !important;
+  background: #000 !important;
+  overflow: hidden;
+  gap: 0 !important;
+  box-shadow: none !important;
+}
+.trip-strip .strip-cell {
+  background: #000 !important;
+  border-color: var(--line-2) !important;
+  padding: 14px 14px 12px !important;
+}
+.trip-strip .strip-cell:first-child { background: #0b0b0b !important; }
+.trip-strip .strip-num {
+  font: 700 19px/1.1 var(--font) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em !important;
+  color: var(--ink) !important;
+}
+.trip-strip .strip-cell:first-child .strip-num { font: 800 30px/1 var(--font) !important; letter-spacing: -0.02em !important; }
+.trip-strip .strip-num .unit {
+  font: 500 12px/1 var(--font) !important;
+  color: var(--ink-3) !important;
+  margin-left: 3px;
+}
+.trip-strip .strip-cell.accent .strip-num { color: var(--cap) !important; }
+.trip-strip .strip-label {
+  font-size: 10px !important;
+  letter-spacing: 0.07em !important;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--ink-3) !important;
+  margin-top: 6px !important;
+}
+
+/* Actions: one primary-ish save, the rest as a quiet link row */
+.plan-actions {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 8px !important;
+  margin: 16px 0 22px !important;
+  align-items: center;
+}
+.plan-actions > .btn {
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 6px !important;
+  font: 600 13px/1 var(--font) !important;
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+}
+.plan-actions > .btn:hover:not(:disabled) { color: var(--ink) !important; border-color: var(--ink-3) !important; background: #0b0b0b !important; }
+.plan-actions > [data-save] {
+  flex: 1 0 100%;
+  height: 44px !important;
+  justify-content: center;
+  background: var(--stone) !important;
+  color: #000 !important;
+  border-color: var(--stone) !important;
+  font-weight: 700 !important;
+}
+.plan-actions > [data-save]:hover:not(:disabled) { background: #fff !important; color: #000 !important; }
+.plan-actions > [data-save][data-saved-trip-id] {
+  background: #000 !important;
+  color: var(--ok) !important;
+  border-color: rgba(74, 222, 128, 0.35) !important;
+}
+.plan-actions .maps-links { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-actions .maps-links .btn {
+  height: auto !important;
+  min-height: 36px;
+  padding: 9px 12px !important;
+  border-radius: 6px !important;
+  font: 500 12.5px/1.35 var(--font) !important;
+  color: var(--ink-2) !important;
+  border: 1px solid var(--line-2) !important;
+  background: #000 !important;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+}
+
+/* Battery chart card */
+.cc {
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-md) !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+.cc-title { font: 700 15px/1.2 var(--font) !important; letter-spacing: -0.005em !important; }
+.cc-sub { font-size: 11px !important; color: var(--ink-3) !important; }
+
+/* Journey briefing */
+.journey-briefing {
+  border: 1px solid var(--line-2) !important;
+  border-radius: var(--r-md) !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+.journey-briefing h3 { font: 800 18px/1.2 var(--font) !important; letter-spacing: -0.01em !important; }
+.journey-briefing h4 {
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase;
+  color: var(--ink-3) !important;
+}
+.journey-briefing .journey-battery-point h4 {
+  font-family: var(--font) !important;
+  text-transform: none;
+  letter-spacing: 0 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--ink) !important;
+}
+.briefing-summary dt { font-size: 10.5px !important; letter-spacing: 0.08em !important; text-transform: uppercase; color: var(--ink-3) !important; }
+.briefing-summary dd { font: 700 16px/1.2 var(--mono) !important; }
+.briefing-meter { border-radius: 2px !important; background: #1b1b1b !important; }
+.briefing-meter-fill { border-radius: 2px !important; background: var(--stone) !important; box-shadow: none !important; }
+
+/* ---------------------------------------------------------------
+   Stop cards
+   --------------------------------------------------------------- */
+.stop-card {
+  border-radius: var(--r-md) !important;
+  border: 1px solid var(--line-2) !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+.stop-card:hover { border-color: var(--line-3) !important; }
+.stop-card .stop-node {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  background: var(--cap) !important;
+  color: #000 !important;
+  font: 700 12px/1 var(--mono) !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  display: grid !important;
+  place-items: center;
+}
+.stop-card .stop-node::before,
+.stop-card .stop-node::after { display: none !important; }
+.stop-card .node-line {
+  background: var(--line-2) !important;
+  border: 0 !important;
+  width: 1px !important;
+}
+.stop-card .stop-name { font: 800 17px/1.25 var(--font) !important; letter-spacing: -0.01em !important; }
+.stop-card .stop-tariff { font: 600 13px/1 var(--mono) !important; color: var(--ink-2) !important; }
+.stop-card .stop-brand {
+  border-radius: 4px !important;
+  font: 600 10.5px/1 var(--mono) !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase;
+  padding: 4px 6px !important;
+  background: transparent !important;
+}
+.stop-card .stop-leg {
+  font: 400 12px/1.4 var(--mono) !important;
+  color: var(--ink-3) !important;
+}
+.stop-card .stop-leg::before { display: none !important; }
+.stop-card .btn { border-radius: 6px !important; }
+
+.leg-gap, .final-leg, .stop-gap {
+  border-color: var(--line-2) !important;
+  border-style: solid !important;
+}
+
+/* ---------------------------------------------------------------
+   Map chrome: top cluster, controls, markers
+   --------------------------------------------------------------- */
+.top-cluster::before,
+.top-cluster::after { display: none !important; }
+#health-badge:empty, #health-badge.hidden { display: none !important; }
+
+.chip-btn,
+#trips-button {
+  height: 38px !important;
+  padding: 0 14px !important;
+  border-radius: var(--r-sm) !important;
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  color: var(--ink) !important;
+  font: 600 13.5px/1 var(--font) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+.chip-btn:hover, #trips-button:hover { background: #0e0e0e !important; border-color: var(--ink-3) !important; }
+#trips-button[aria-expanded='true'] { background: var(--stone) !important; color: #000 !important; border-color: var(--stone) !important; }
+
+.maplibregl-ctrl-group {
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  border-radius: var(--r-sm) !important;
+  box-shadow: none !important;
+}
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--line-2) !important; }
+
+/* A/B pins: square sign plates on a post, not bubbles */
+.pin .pin-orb {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 4px !important;
+  background: #1a1a1a !important;
+  border: 1.5px solid var(--ink-2) !important;
+  color: var(--ink) !important;
+  font: 700 12px/1 var(--mono) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7) !important;
+  display: grid !important;
+  place-items: center;
+}
+.pin .pin-orb::before,
+.pin .pin-orb::after { display: none !important; }
+.pin-destination .pin-orb { background: var(--stone) !important; color: #000 !important; border-color: #000 !important; }
+.pin .pin-stem { width: 2px !important; background: var(--ink-2) !important; }
+.pin .pin-ground { display: none !important; }
+
+.stop-marker .stop-marker-ping { display: none !important; }
+.stop-marker .stop-marker-core {
+  background: var(--cap) !important;
+  border: 2px solid #000 !important;
+  box-shadow: 0 0 0 1.5px var(--cap) !important;
+  color: #000 !important;
+}
+.stop-marker .stop-num { font: 700 12px/1 var(--mono) !important; }
+
+.leg-pill {
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  border-radius: 4px !important;
+  padding: 4px 7px !important;
+  box-shadow: none !important;
+}
+.leg-pill .leg-pill-dot { display: none !important; }
+.leg-pill .leg-pill-km { font: 600 11px/1 var(--mono) !important; color: var(--ink) !important; }
+
+/* ---------------------------------------------------------------
+   Saved trips drawer
+   --------------------------------------------------------------- */
+.trips-panel {
+  border-radius: var(--r-lg) !important;
+  border: 1px solid var(--line-3) !important;
+  background: #000 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9) !important;
+}
+.trips-panel .drawer-head h2 { font: 800 20px/1.2 var(--font) !important; letter-spacing: -0.015em !important; }
+.trips-panel .drawer-head { border-bottom: 1px solid var(--line) !important; }
+
+/* ---------------------------------------------------------------
+   Planning readout: a quiet status card, not a night-drive scene
+   --------------------------------------------------------------- */
+.fxp-stage {
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  border-radius: var(--r-md) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85) !important;
+  overflow: hidden;
+}
+.fxp-stage .fxp-road { background: transparent !important; border: 0 !important; }
+.fxp-stage .fxp-lane { display: none !important; }
+.fxp-stage .fxp-readout { font: 600 13px/1.3 var(--font) !important; color: var(--ink) !important; }
+.fxp-stage .fxp-meter { background: #1a1a1a !important; border-radius: 0 !important; }
+.fxp-stage .fxp-meter span { background: var(--cap) !important; box-shadow: none !important; }
+
+/* ---------------------------------------------------------------
+   Toast, mobile sheet, boot
+   --------------------------------------------------------------- */
+#toast-root .toast {
+  border-radius: var(--r-sm) !important;
+  border: 1px solid var(--line-3) !important;
+  background: #0b0b0b !important;
+  font-family: var(--font) !important;
+}
+.sheet-handle { background: var(--line-3) !important; width: 40px !important; height: 4px !important; }
+.sheet-fab {
+  border-radius: var(--r-sm) !important;
+  font: 800 15px/1 var(--font) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8) !important;
+}
+
+html.boot-on .boot-word { font-family: var(--font) !important; font-weight: 800 !important; letter-spacing: -0.03em !important; }
+
+/* Focus: one clear ring, everywhere */
+:focus-visible { outline-color: var(--cap); }
+
+/* Overpass sits high in its line box: trim to cap height so letters in
+   small badges are optically centred. */
+#planner-panel .search-icon, .trip-ribbon .rb-node, .pin .pin-orb, .stop-card .stop-node,
+.stop-marker .stop-num, .ms-cap-text, .stop-card .stop-brand, .leg-pill .leg-pill-km {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Empty / partial stone: the town takes the face until a distance exists */
+.ms:not([data-has-km]) .ms-km { display: none; }
+.ms:not([data-has-km]) .ms-town {
+  font-size: calc(var(--w) * 0.175);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.05;
+}
+
+/* Mobile sheet header: a quiet square dismiss, not a floating disc */
+.sheet-dismiss {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 6px !important;
+  background: #000 !important;
+  border: 1px solid var(--line-3) !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+}
+
+/* Badge letters: kill inherited padding so the glyph centres in its box. */
+#planner-panel .search-icon, .trip-ribbon .rb-node, .pin .pin-orb, .stop-card .stop-node,
+.stop-marker .stop-marker-core {
+  padding: 0 !important;
+  text-align: center !important;
+  line-height: 1 !important;
+}
+
+/* Battery cells: a slim segmented bar, not a row of white tiles */
+#planner-panel .soc-gauge { height: 10px !important; margin-top: 12px !important; }
+#planner-panel .soc-cell { height: 10px !important; min-height: 0 !important; }
+
+/* Stop card: give the arrive/leave bars room above the fact rows */
+.stop-card .stop-stats { margin-top: 14px !important; row-gap: 6px !important; }
+
+/* ---------------------------------------------------------------
+   No dashed "road marking" ornament anywhere: solid hairlines only
+   --------------------------------------------------------------- */
+html.boot-on .boot::before, html.boot-on .boot::after,
+.plan-busy::before, .plan-results::before, .fxp-zip, .fxp-zip i,
+.planner-go:disabled::after {
+  display: none !important;
+}
+.node-line { animation: none !important; }
+.journey-leg::before { border-left-style: solid !important; border-left-width: 1px !important; border-left-color: var(--line-3) !important; }
+.banner-warn, .planner-thorough, .vehicle-photo-fallback { border-style: solid !important; }
+.leg-connector-line,
+.ss-leg-node::before, .ss-leg-node::after {
+  background: var(--line-3) !important;
+  width: 1px;
+}
+.stop-marker.is-active::after { border-style: solid !important; border-width: 1.5px !important; border-color: var(--cap) !important; }
+
+/* Boot: the stone and the wordmark, nothing else */
+html.boot-on .boot-inner { border-radius: 0 !important; padding: 0 !important; gap: 14px; }
+html.boot-on .boot-word { font-size: 52px !important; }
+
+/* Planning: a compact status card (ticker + progress), no scenery */
+.fxp-stage {
+  left: calc(var(--panel-w) + 72px) !important;
+  right: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  width: 300px !important;
+  padding: 14px 16px 0 !important;
+}
+.fxp-stage .fxp-road { display: none !important; }
+.fxp-stage .fxp-readout {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  margin: 0 0 12px !important;
+  letter-spacing: 0.06em !important;
+  font: 500 11.5px/1.3 var(--mono) !important;
+}
+.fxp-stage .fxp-meter {
+  position: relative !important;
+  inset: auto !important;
+  height: 2px !important;
+  margin: 0 -16px !important;
+  width: auto !important;
+}
+
+/* ---------------------------------------------------------------
+   Pass 2: leftover ornaments and mono where proportional reads better
+   --------------------------------------------------------------- */
+.stop-marker-core::before, .stop-marker-core::after { display: none !important; }
+.toast::before { display: none !important; }
+#toast-root .toast { padding-left: 16px !important; border-left: 3px solid var(--cap) !important; }
+#toast-root .toast.warn { border-left-color: var(--warn) !important; }
+#toast-root .toast.error, #toast-root .toast.bad { border-left-color: var(--bad) !important; }
+
+.cc-sub { font-family: var(--font) !important; font-size: 12.5px !important; letter-spacing: 0 !important; color: var(--ink-3) !important; }
+.cc-read-where { font-family: var(--font) !important; letter-spacing: 0 !important; }
+.briefing-summary dd { font: 700 16px/1.2 var(--font) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important; }
+.plan-results .plan-vehicle { font-family: var(--font) !important; font-size: 12.5px !important; }
+.stop-card .stop-leg { font-family: var(--font) !important; font-size: 12.5px !important; }
+
+.ss-close {
+  border-radius: 6px !important;
+  width: 34px !important;
+  height: 34px !important;
+  border: 1px solid var(--line-3) !important;
+}
+.ss-close:hover { transform: none !important; border-color: var(--ink-3) !important; }
+.ss-close:hover span, .ss-close:hover span::after { background: var(--ink) !important; }
+
+} /* @media screen */

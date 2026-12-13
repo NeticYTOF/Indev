@@ -1,14 +1,16 @@
 /**
  * IndEV web app entry.
  */
-import '@fontsource/geist-sans/400.css';
-import '@fontsource/geist-sans/500.css';
-import '@fontsource/geist-sans/600.css';
-import '@fontsource/geist-sans/700.css';
-import '@fontsource/doto/900.css';
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource/geist-mono/400.css';
-import '@fontsource/geist-mono/500.css';
+// Overpass descends from Highway Gothic, the road-sign face: the type is
+// the same language as the kilometre stone.
+import '@fontsource/overpass/400.css';
+import '@fontsource/overpass/500.css';
+import '@fontsource/overpass/600.css';
+import '@fontsource/overpass/700.css';
+import '@fontsource/overpass/800.css';
+import '@fontsource/overpass-mono/400.css';
+import '@fontsource/overpass-mono/500.css';
+import '@fontsource/overpass-mono/600.css';
 // UI kit first: Basecoat (shadcn/ui components) under the app's own layout CSS.
 import './ui/theme.css';
 import './styles.css';
@@ -25,6 +27,8 @@ import './stop-sheet.css';
 import './ui/charge-chart.css';
 // Calm layer is imported last so its overrides win the cascade.
 import './fx/calm.css';
+// "National Highway": the design system, last so it owns the cascade.
+import './ui/highway.css';
 import { api, type HealthInfo } from './api.js';
 import { createMap } from './map.js';
 import { renderPlanner } from './planner.js';

@@ -11,7 +11,8 @@
  * Under prefers-reduced-motion: Chhotu still appears and speaks (static),
  * but no confetti, counters, ripples, magnetism or parallax run.
  */
-import { createMascot, type MascotHandle, type Mood } from './mascot.js';
+import type { MascotHandle, Mood } from './mascot.js';
+import { createMilestone, kmLabel, townLabel, type Milestone } from './milestone.js';
 import { line, type LineKey } from './voice.js';
 
 let installed = false;
@@ -56,8 +57,10 @@ export function installDelight(): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;
   document.documentElement.classList.add('delight');
-  mountDock();
-  mountHero();
+  // Chhotu (the face, the moods, the speech bubbles) is retired. The
+  // kilometre stone shows real trip facts instead; hero/dock stay null so
+  // every old react()/say() call is a silent no-op.
+  mountMilestones();
   watchApp();
   installEasterEggs();
   installFieldStates();
@@ -73,29 +76,45 @@ export function installDelight(): void {
 /* Mascot mounts                                                       */
 /* ------------------------------------------------------------------ */
 
-function mountHero(): void {
-  const head = document.querySelector<HTMLElement>('.planner-head');
-  if (!head || head.querySelector('.hero-stage')) return;
-  const stage = document.createElement('div');
-  stage.className = 'hero-stage';
-  stage.setAttribute('aria-hidden', 'true');
-  stage.innerHTML = `
-    <div class="hero-sky">${'<i></i>'.repeat(14)}</div>
-    <div class="hero-road"><span class="hero-lane"></span></div>
-    <div class="hero-km"><b>IndEV</b><span>0 km</span></div>`;
-  head.after(stage);
-  hero = createMascot(stage, { size: '92px', plate: 'EV 0' });
-  hero.root.classList.add('hero-mascot');
-}
+let headStone: Milestone | null = null;
+let planStone: Milestone | null = null;
 
-function mountDock(): void {
-  const app = document.getElementById('app');
-  if (!app || document.querySelector('.mascot-dock')) return;
-  const dockEl = document.createElement('div');
-  dockEl.className = 'mascot-dock';
-  dockEl.setAttribute('aria-hidden', 'true');
-  app.appendChild(dockEl);
-  dock = createMascot(dockEl, { size: '64px', plate: 'EV' });
+function mountMilestones(): void {
+  const head = document.querySelector<HTMLElement>('.planner-head');
+  const panel = document.getElementById('planner-panel');
+  if (!head || !panel || head.querySelector('.ms')) return;
+  const slot = document.createElement('div');
+  slot.className = 'ms-slot';
+  slot.setAttribute('aria-hidden', 'true');
+  head.appendChild(slot);
+  headStone = createMilestone(slot, { size: 'md' });
+
+  let queued = false;
+  const sync = (): void => {
+    queued = false;
+    const dest = document.querySelector<HTMLInputElement>('#place-options-destination-input');
+    const town = townLabel(dest?.value);
+    const results = panel.querySelector<HTMLElement>('.plan-results');
+    const distCell = results?.querySelectorAll<HTMLElement>('.trip-strip .strip-cell .strip-num')[1];
+    const km = distCell ? kmLabel(distCell.textContent) : null;
+    const resultTown = townLabel(results?.querySelector('.plan-route .destination')?.textContent);
+    headStone?.set({ town, km: km && resultTown === town ? km : null });
+
+    const planHead = results?.querySelector<HTMLElement>('.plan-head');
+    if (planHead && !planHead.querySelector('.ms')) {
+      const s = document.createElement('div');
+      s.className = 'ms-slot ms-slot-plan';
+      s.setAttribute('aria-hidden', 'true');
+      planHead.prepend(s);
+      planStone = createMilestone(s, { size: 'sm' });
+    }
+    if (planHead && planStone) planStone.set({ town: resultTown, km });
+  };
+  const queue = (): void => { if (!queued) { queued = true; requestAnimationFrame(sync); } };
+  panel.addEventListener('input', queue);
+  panel.addEventListener('change', queue);
+  new MutationObserver(queue).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-picked', 'value'] });
+  sync();
 }
 
 
@@ -310,6 +329,9 @@ function carSvg(): string {
 
 function countUp(num: HTMLElement, delay: number): void {
   if (num.classList.contains('is-counting') || num.classList.contains('counted')) return;
+  // Figures arrive settled: a rolling overlay in a different face than the
+  // real text read as a glitch. Mark as counted and leave the text alone.
+  if (!CELEBRATE) { num.classList.add('counted'); return; }
   // The real text is never touched: the rolling digits are a CSS
   // generated overlay (::after content from --tick, empty alt text), so
   // innerText and the accessible name stay exact throughout.
@@ -346,23 +368,7 @@ function countUp(num: HTMLElement, delay: number): void {
 
 function decorateDrawer(drawer: HTMLElement): void {
   const head = drawer.querySelector('.drawer-head');
-  if (head && !head.querySelector('.drawer-mascot')) {
-    const slot = document.createElement('div');
-    slot.className = 'drawer-mascot';
-    slot.setAttribute('aria-hidden', 'true');
-    head.prepend(slot);
-    const m = createMascot(slot, { size: '46px', bubble: false, plate: 'DIARY' });
-    m.setMood('curious', 1400);
-    react('curious', 'drawerOpen', { hold: 1400 });
-  }
   const list = drawer.querySelector('.trip-list');
-  if (list && !list.querySelector('.trip-row') && /No saved trips yet/.test(list.textContent ?? '') && !list.querySelector('.empty-road')) {
-    const art = document.createElement('div');
-    art.className = 'empty-road';
-    art.setAttribute('aria-hidden', 'true');
-    art.innerHTML = `<div class="er-road"><i></i><i></i><i></i><i></i><i></i></div><p>${line('drawerEmpty')}</p>`;
-    list.prepend(art);
-  }
   drawer.querySelectorAll<HTMLElement>('.trip-row').forEach((row, i) => row.style.setProperty('--ri', String(i)));
 }
 
@@ -370,6 +376,7 @@ function decorateDrawer(drawer: HTMLElement): void {
 /* Particles                                                           */
 /* ------------------------------------------------------------------ */
 
+const CELEBRATE = false;
 const CONFETTI_COLORS = ['#ffc72c', '#f5f5f2', '#4ade80', '#6cb4ff', '#ff7a59', '#a9b6ff'];
 
 function fxLayer(): HTMLElement {
@@ -385,6 +392,8 @@ function fxLayer(): HTMLElement {
 
 /** Confetti rendered with Web Animations, removed on finish. */
 export function confetti(count = 40, origin?: { x: number; y: number }): void {
+  // Retired with the mascot: a plan landing is news, not a party.
+  if (!CELEBRATE) return;
   if (reduced()) return;
   const layer = fxLayer();
   const panel = document.getElementById('planner-panel')?.getBoundingClientRect();

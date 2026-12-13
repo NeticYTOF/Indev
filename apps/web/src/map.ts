@@ -488,8 +488,13 @@ const DASH_SEQUENCE: number[][] = [
   [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
 ];
 
+/** The marching-ants flow and the looping cartoon car read as decoration,
+ *  not information, so they are off. The route is a clean solid line. */
+const ROUTE_LIFE = false;
+
 function startRouteLife(map: maplibregl.Map, id: string): void {
   stopRouteLife(map);
+  if (!ROUTE_LIFE) return;
   const m = map as unknown as {
     setPaintProperty?: unknown; addLayer?: unknown; getLayer?: (id: string) => unknown;
   };

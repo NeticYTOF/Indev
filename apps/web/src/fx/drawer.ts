@@ -33,8 +33,9 @@ function decorateDrawer(drawer: HTMLElement): void {
   const empty = [...list.querySelectorAll<HTMLElement>(':scope > p.hint')]
     .find((p) => /No saved trips yet/.test(p.textContent ?? ''));
   const scene = list.querySelector<HTMLElement>(':scope > .fxd-garage');
-  if (empty && !scene) list.insertBefore(garage(), empty);
-  if (!empty && scene) scene.remove();
+  // The night-garage scene is retired: the empty state is plain text.
+  void garage; void empty;
+  if (scene) scene.remove();
   list.querySelectorAll<HTMLElement>(':scope > .trip-row').forEach((row, i) => {
     row.style.setProperty('--fxd-i', String(Math.min(i, 8)));
   });
