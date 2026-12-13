@@ -133,3 +133,19 @@ test('the compare workspace leaves the controls it covers out of the tab order',
     await page.unrouteAll();
   }
 });
+
+test('an opened saved trip leaves the controls it covers out of the tab order', async ({ page }) => {
+  for (const width of [390, 1000]) {
+    await mockApi(page, [trip('a', 'Delhi to Jaipur'), trip('b', 'Pune to Goa')]);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(800);
+    await page.locator('#trips-button').click();
+    await page.waitForTimeout(600);
+    await page.locator('.trip-row').first().getByRole('button', { name: /Open/i }).first().click();
+    await page.waitForTimeout(900);
+    expectInvariant(await controlCoverage(page), `opened saved trip at ${width}px`);
+    await page.unrouteAll();
+  }
+});
