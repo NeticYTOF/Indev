@@ -1345,11 +1345,43 @@ function showPlanningError(box: HTMLElement, err: unknown, fallback: string): vo
     const guidance = planFailureGuidance(cause);
     renderPlanFailure(box, guidance, message);
     toast(guidance.toast, 'warn', 6000);
+  } else if (code === 'infeasible' || code === 'no_route') {
+    // The planner's own verdict on THIS route (a charger gap, no usable
+    // charger). The sentence is authored in packages/core, carries no
+    // request data, and is the one thing the user can act on, so it is
+    // shown instead of the generic headline.
+    renderRouteVerdict(box, code, message);
+    toast(code === 'infeasible' ? 'No charging plan fits this route.' : 'No usable chargers found on this route.', 'warn', 6000);
+  } else if (code === 'run_busy') {
+    renderPlanFailure(box, {
+      title: 'The planner is busy',
+      detail: 'Another plan is running on the server right now. Wait for it to finish, then press Plan route again.',
+      toast: 'The planner is busy. Try again shortly.',
+    }, '');
+    toast('The planner is busy. Try again shortly.', 'warn', 6000);
   } else {
     // A raw server string is not an explanation. Lead with what happened and
     // keep the technical text as a secondary line instead of the headline.
     renderUnexpectedFailure(box, message);
   }
+}
+
+/** A verdict from the planner about this specific route. DOM-built with
+ *  textContent; the message is the planner's own fixed sentence. */
+function renderRouteVerdict(box: HTMLElement, code: string, serverMessage: string): void {
+  box.replaceChildren();
+  const title = document.createElement('p');
+  title.className = 'error-title';
+  title.textContent = code === 'infeasible' ? 'This route has a charging gap' : 'No usable chargers on this route';
+  const detail = document.createElement('p');
+  detail.className = 'error-detail';
+  detail.textContent = serverMessage.slice(0, 300);
+  const hint = document.createElement('p');
+  hint.className = 'error-raw';
+  hint.textContent = 'Try a nearer destination, or add a stop town in between and plan each part separately.';
+  box.append(title, detail, hint);
+  box.classList.remove('hidden');
+  box.scrollIntoView({ block: 'start' });
 }
 
 /** Structured error box: headline, honest guidance, full server evidence
