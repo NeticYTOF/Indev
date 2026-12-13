@@ -951,6 +951,11 @@ select.select[data-vehicle] { height: 50px; border-radius: 14px; font-weight: 60
 .trip-strip .strip-cell.accent { grid-column: span 2; }
 .trip-strip .strip-cell:first-child .strip-num { font-size: 30px; color: var(--ink); }
 .trip-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* On a phone three tracks leave about 84px of content per cell, which clips
+   a long value like "1 h 40 min". Two tracks keep the type size and fit. */
+@media (max-width: 480px) {
+  .trip-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .strip-label { font-weight: 600; }
 .strip-num.is-counting { color: transparent; }
 .strip-num.is-counting .unit { color: transparent; }
