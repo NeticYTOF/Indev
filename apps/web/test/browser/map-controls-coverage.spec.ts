@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+// These walk several widths and a full plan flow each, which is over the 30s
+// default once the suite runs with parallel workers.
+test.setTimeout(60_000);
+
 /**
  * One invariant, every overlay: if a map control's centre is covered by
  * something else, the control column must be out of the tab order. Each

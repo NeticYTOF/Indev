@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+// These walk several widths and a full plan flow each, which is over the 30s
+// default once the suite runs with parallel workers.
+test.setTimeout(60_000);
+
 /**
  * A station name is how a reader tells one charger from another, so it must
  * wrap instead of clipping. The name below is a single unbroken token longer
