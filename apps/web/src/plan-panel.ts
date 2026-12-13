@@ -388,7 +388,7 @@ function renderStopCard(stop: unknown, index: number, legIn: LegInfo | null = nu
               : 'No rating'}</span>
             <span class="meta">Last used ${inventoryKnown ? escapeHtml(lastUsedLabel(chargers)) : 'Unknown'}</span>
             <span class="meta">Reliability: unavailable</span>
-            <span class="meta fetched">Status fetched ${escapeHtml(formatDateTime(fetchedAt))}</span>
+            <span class="meta fetched">${s.synthetic === true ? 'Sample status generated' : 'Status fetched'} ${escapeHtml(formatDateTime(fetchedAt))}</span>
           </div>
           ${uncertaintyChips(s, inventoryKnown)}
           ${s.synthetic === true ? '<div class="synthetic-flag">Mock station</div>' : ''}
