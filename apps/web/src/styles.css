@@ -392,6 +392,16 @@ body.comparing-trips .maplibregl-control-container {
   }
 }
 
+@media (max-width: 860px) {
+  /* The saved-trips drawer is 392px wide and slides in from the right. Below
+     about 860px it reaches the map's bottom-left controls and leaves them
+     unreachable, so they must not keep places in the tab order. From 870px
+     up a clickable strip remains and they stay as they are. */
+  body:has(#trips-drawer:not(.hidden)) .maplibregl-control-container {
+    visibility: hidden;
+  }
+}
+
 /* ============================================================
    Top cluster
    ============================================================ */

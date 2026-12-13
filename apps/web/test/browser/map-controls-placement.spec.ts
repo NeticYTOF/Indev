@@ -1,4 +1,4 @@
-﻿
+
 import { expect, test } from '@playwright/test';
 
 /**
@@ -177,4 +177,59 @@ test('every way out of compare mode hands the map back', async ({ page }) => {
     expect(after.inert, `map is usable again after ${exit}`).toBe(false);
     expect(after.controls, `controls are visible again after ${exit}`).toBe('visible');
   }
+});
+
+/**
+ * The saved-trips drawer slides in from the right and, below about 860px, reaches
+ * the map's bottom-left controls and leaves them unreachable. They must leave the
+ * tab order while it is open there, and stay as they are on wider screens where
+ * they are still usable.
+ */
+test('the saved-trips drawer takes the controls it covers out of the tab order', async ({ page }) => {
+  const drawerTrip = (id: string, name: string) => ({
+    id, name, createdAt: '2026-01-03T00:00:00Z',
+    origin: { label: 'Delhi', lat: 28.6, lon: 77.2 }, destination: { label: 'Jaipur', lat: 26.9, lon: 75.8 },
+    routeDistanceKm: 280, geometry: [[28.6, 77.2], [26.9, 75.8]], vehicle: { label: 'Fixture EV' },
+    totals: { totalTimeMin: 210, chargeTimeMin: 20, finalSocPct: 25, distanceKm: 280 }, stations: [],
+  });
+  const controlState = () => page.evaluate(() => {
+    const container = document.querySelector('.maplibregl-control-container') as HTMLElement;
+    const zoom = document.querySelector('button[aria-label="Zoom in"]') as HTMLElement;
+    const box = zoom.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null;
+    return { visibility: getComputedStyle(container).visibility, reachable: top === zoom || zoom.contains(top) };
+  });
+
+  await page.route(/^https?:\/\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
+    else await route.abort();
+  });
+  await page.route('**/api/trips', (route) => route.fulfill({ json: { trips: [drawerTrip('a', 'Delhi to Jaipur'), drawerTrip('b', 'Pune to Goa')] } }));
+
+  // narrow: the drawer covers the controls
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(700);
+  expect((await controlState()).visibility).toBe('visible');
+  await page.locator('#trips-button').click();
+  await page.waitForTimeout(600);
+  expect((await controlState()).visibility, 'covered by the open drawer').toBe('hidden');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  const restored = await controlState();
+  expect(restored.visibility).toBe('visible');
+  expect(restored.reachable).toBe(true);
+
+  // wide: the drawer sits clear of them, so nothing changes
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.reload();
+  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(700);
+  await page.locator('#trips-button').click();
+  await page.waitForTimeout(600);
+  const wide = await controlState();
+  expect(wide.visibility).toBe('visible');
+  expect(wide.reachable).toBe(true);
 });
