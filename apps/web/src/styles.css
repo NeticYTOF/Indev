@@ -365,12 +365,16 @@ html.boot-on .boot {
   z-index: 2;
 }
 @media (min-width: 721px) {
+  /* The locate and zoom controls live at the map's bottom-left, which sits
+     under the planner panel. MapLibre's own sheet loads after this file and
+     sets left: 0, so the offset has to win the cascade the same way the
+     control skinning above does. */
   .maplibregl-ctrl-bottom-left {
-    left: var(--panel-w);
+    left: var(--panel-w) !important;
     margin-left: 6px;
   }
   body.comparing-trips .maplibregl-ctrl-bottom-left {
-    left: 0;
+    left: 0 !important;
   }
 }
 
