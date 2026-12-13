@@ -221,3 +221,10 @@ html.reduce-motion .plan-actions [data-save]:disabled::after,
 html.reduce-motion .planner-form .vehicle:empty::before,
 html.reduce-motion .planner-form .vehicle:empty::after { animation: none !important; }
 @media print { .top-cluster::before { display: none !important; } }
+
+/* The stop-card metadata and the "Chargers here" label are 11px on the
+   black card and sat at 4.1:1, under the 4.5:1 floor for small text. A
+   slightly lighter grey clears it without changing size, weight or the
+   warm cast of the palette. */
+.plan-results .stop-card .stop-meta .meta,
+.plan-results .stop-card .stop-chargers-title { color: #7a7a74; }
