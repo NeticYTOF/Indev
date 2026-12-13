@@ -231,8 +231,9 @@ function wirePlanActions(actions: HTMLElement, plan: TripPlan): void {
     } catch (err) {
       btn.disabled = false;
       if (document.activeElement === document.body) btn.focus({ preventScroll: true });
-      const message = err instanceof Error ? err.message : 'Save failed.';
-      toast(message, 'bad');
+      // The server's message can carry request data or a credential, so the
+      // toast says what happened and what to check, never what the server said.
+      toast('Could not save this trip. Check saved trips before trying again.', 'bad');
     }
   });
   actions.querySelector('[data-export]')?.addEventListener('click', () => {

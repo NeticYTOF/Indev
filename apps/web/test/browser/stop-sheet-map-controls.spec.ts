@@ -76,12 +76,42 @@ test('phone: the sheet takes the covered map controls out of the tab order', asy
   expect((await controlState(page)).reachable).toBe(true);
 });
 
+/**
+ * The planner sheet is itself a bottom sheet on a phone and covers the same
+ * controls. They must leave the tab order while it is open and come back when
+ * it is dismissed, since dismissing it gives the whole map back.
+ */
+test('phone: the planner sheet takes the covered controls out of the tab order', async ({ page }) => {
+  await openPlan(page, 390);
+  const open = await controlState(page);
+  expect(open.visibility, 'covered by the open planner sheet').toBe('hidden');
+  expect(open.reachable).toBe(false);
+
+  await page.locator('.sheet-dismiss').click();
+  await page.waitForTimeout(900);
+  const dismissed = await controlState(page);
+  expect(dismissed.visibility, 'the map is back when the sheet is dismissed').toBe('visible');
+  expect(dismissed.reachable).toBe(true);
+
+  await page.locator('#sheet-open').click();
+  await page.waitForTimeout(900);
+  const reopened = await controlState(page);
+  expect(reopened.visibility, 'covered again once the sheet returns').toBe('hidden');
+});
+
 test('phone: resizing with the sheet open keeps the rule in step', async ({ page }) => {
   await openPlan(page, 390);
   await page.locator('.stop-card').first().getByRole('button', { name: 'Charger details' }).click();
   await page.locator('.stop-sheet').waitFor();
   await page.waitForTimeout(500);
   expect((await controlState(page)).visibility).toBe('hidden');
+
+  // tablet: the sheet is a side panel here, but its left edge still reaches
+  // the control column, so the controls stay out of the tab order.
+  await page.setViewportSize({ width: 880, height: 900 });
+  await page.waitForTimeout(700);
+  const mid = await controlState(page);
+  expect(mid.visibility, 'covered by the side panel at 880px').toBe('hidden');
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(700);

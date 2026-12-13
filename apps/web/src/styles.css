@@ -383,11 +383,25 @@ body.comparing-trips .maplibregl-control-container {
   visibility: hidden;
 }
 
-@media (max-width: 720px) {
-  /* On a phone the stop sheet covers the map's bottom-left controls, so they
-     must not keep three invisible places in the tab order. The map above the
-     sheet stays usable, so only the covered controls are taken out. */
+@media (max-width: 893px) {
+  /* The stop sheet is anchored to the right edge and, below 894px, its left
+     edge still reaches the map's bottom-left controls, which end at 486px.
+     That holds whether it is a bottom sheet on a phone or the side panel it
+     becomes from 721px up, so the covered controls must not keep places in
+     the tab order. From 894px up the sheet clears the column, and the map
+     above the sheet stays usable everywhere. */
   html.stop-sheet-open .maplibregl-control-container {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 720px) {
+  /* On a phone the planner sheet is the bottom sheet, and while it is open it
+     sits over the map's bottom-left controls: they stay on screen behind it
+     and cannot be clicked. They must not keep three invisible places in the
+     tab order. Dismissing the sheet gives the map back, so the controls come
+     back with it. */
+  body:has(#planner-panel.open) .maplibregl-control-container {
     visibility: hidden;
   }
 }

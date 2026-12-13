@@ -179,7 +179,9 @@ test('saved trip list load states stay distinct from an empty list', async ({ pa
   await page.reload();
   await page.locator('#trips-button').click();
   await expect(count).toHaveText('Saved trips could not be loaded.');
-  await expect(page.locator('.trip-list')).toContainText('Could not load trips: trips temporarily offline');
+  await expect(page.locator('.trip-list')).toContainText('Could not load trips.');
+  // the server's own string never reaches the page
+  await expect(page.locator('.trip-list')).not.toContainText('trips temporarily offline');
   await expect(search).toBeDisabled();
   await expect(sort).toBeDisabled();
   await expect(source).toBeDisabled();
