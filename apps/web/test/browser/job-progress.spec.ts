@@ -156,3 +156,21 @@ test('unconfirmed run keeps the start guard closed', async ({ page }) => {
   await expect(page.locator('.planner-form')).toHaveAttribute('aria-busy', 'true');
   expect(starts).toBe(1);
 });
+
+test('a job that ends failed keeps the cause-true guidance', async ({ page }) => {
+  await wired(page);
+  await installAiJobRoutes(page, () => ({ json: {} }), {
+    statuses: () => ({
+      jobId: 'job-1', state: 'failed', startedAt: 1, finishedAt: 2, progress: null,
+      error: { code: 'not_determined', message: 'The selective run did not determine a certified plan.', cause: 'ai-provider' },
+    }),
+  });
+  await submitAi(page);
+  const box = page.locator('.error-box');
+  await expect(box).toBeVisible();
+  // A provider refusal that arrives through the async job path must name the
+  // key or account, not fall back to a generic retry message.
+  await expect(box).toContainText('AI provider refused the request');
+  await expect(box).toContainText('AI settings');
+  await expect(box).toContainText('The selective run did not determine a certified plan.');
+});
