@@ -163,6 +163,23 @@ export interface PlanCandidate {
   evidence: PlanCandidateEvidence;
 }
 
+/**
+ * One road route this run considered. The fastest route is tried first; a
+ * route that cannot be charged is dropped and the next one is tried, so a
+ * plan never dead-ends while an alternative road route is still unchecked.
+ * `reason` is the plain-language reason that route was dropped.
+ */
+export interface RouteAttempt {
+  /** 1-based order this route was tried in (1 = the fastest route). */
+  index: number;
+  /** 'fastest route' or 'alternative route 2 of 3'. */
+  label: string;
+  distanceKm: number;
+  durationMin: number;
+  outcome: 'used' | 'infeasible' | 'no_route';
+  reason?: string;
+}
+
 export interface TripPlan {
   id: string;
   createdAt: string;
@@ -188,6 +205,11 @@ export interface TripPlan {
   search?: PlanSearchSummary;
   /** Present when planned with includeCandidates (AI-safe, no occupancy). */
   candidates?: PlanCandidate[];
+  /**
+   * Every road route this run considered, in the order tried. Absent on
+   * older/saved plans. More than one entry means a route change happened.
+   */
+  routeCandidates?: RouteAttempt[];
 }
 
 export interface PlanRunBudget {
@@ -279,6 +301,12 @@ export interface PlanOptions {
    *   and never counted as evidence either way.
    */
   searchMode?: PlanSearchMode;
+  /**
+   * Road routes to try, fastest first (1-3; default 3). When a route cannot
+   * be charged, the planner moves to the next one and reports which routes
+   * it dropped and why. 1 restores single-route planning.
+   */
+  routeAlternatives?: number;
 }
 
 export type PlanSearchMode = 'smart' | 'thorough';
@@ -315,6 +343,7 @@ export const DEFAULT_PLAN_OPTIONS: ResolvedPlanOptions = {
   },
   includeCandidates: false,
   searchMode: 'thorough',
+  routeAlternatives: 3,
 };
 /*
  * Only battery size (75 kWh) and the 300 km safe running range are

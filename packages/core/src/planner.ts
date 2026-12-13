@@ -25,7 +25,8 @@ import { detectBrand } from './brands.js';
 import { pMap } from './utils.js';
 import { chargeTimeMin, kwhForSocDelta, socAfterDriving,
   socAfterDrivingUncapped, socRequiredUncapped, HARIER_EV_75, type VehicleConfig } from './vehicle.js';
-import { RouterError, type OsrmRouter } from './router.js';
+import { RouterError, type OsrmRouter, type RouteResult } from './router.js';
+import { CORRIDOR_STEP_KM } from './corridor.js';
 import { isAbortLike, StatiqRunFatalError, type StatiqClient } from './statiq.js';
 import { UpstreamBudget, UpstreamRunStoppedError } from './upstream-budget.js';
 import { estimateRunWork } from './work-estimate.js';
@@ -42,6 +43,7 @@ import { resolveVehicle, type ResolvedVehicle } from './vehicle-catalog.js';
 import {
   DEFAULT_PLAN_OPTIONS,
   type PlaceRef,
+  type RouteAttempt,
   type PlanCandidate,
   type PlanOptions, type ResolvedPlanOptions,
   type PlanRunBudget,
@@ -78,6 +80,28 @@ export interface PlanBundle {
   /** Rich usable candidates from this run (views incl. plug health). */
   usableCandidates: Candidate[];
   route: { distanceKm: number; durationMin: number; geometry: import('./geo.js').Coords[] };
+  /** Every road route this run considered, in the order tried. */
+  routeAttempts?: RouteAttempt[];
+}
+
+/** Station evidence reused across route attempts inside ONE run. */
+interface StoredStationDetail {
+  summary: Ccs2Summary;
+  view: StationLiveView;
+  selectedCharger?: PlanSelectedCharger;
+  /** Station-specific notes, re-emitted wherever this evidence is reused. */
+  warnings: string[];
+}
+
+/** Run-wide state shared by every route attempt in this run. */
+interface SharedRunState {
+  /**
+   * Live detail lookups already paid for in this run, keyed by station id.
+   * A second route reuses them instead of spending the run's attempt budget
+   * on the same stations again. Nothing here outlives the run.
+   */
+  detailStore: Map<number, StoredStationDetail>;
+  routeAttempts: RouteAttempt[];
 }
 
 interface Cursor {
@@ -194,8 +218,109 @@ export function resolvePlanOptions(options: PlanOptions): ResolvedPlanOptions {
     }
     merged.absoluteMaxSocPct = clean.targetSoc;
   }
+  if (clean.routeAlternatives !== undefined) {
+    if (!Number.isSafeInteger(clean.routeAlternatives) || clean.routeAlternatives < 1 ||
+        clean.routeAlternatives > 3) {
+      throw new RouterError('InvalidWaypoints', 'routeAlternatives must be an integer in 1..3');
+    }
+  }
   return merged;
 }
+/** Failure codes that are a verdict on the ROAD ROUTE, so another road
+ *  route is worth trying. Every other code (not_determined, network,
+ *  throttled, budget, deadline, candidate holes, AI provider) says nothing
+ *  about this route's chargers and must never trigger a route change. */
+const ROUTE_VERDICT_CODES: ReadonlySet<string> = new Set(['infeasible', 'no_route']);
+
+function routeAttemptLabel(index: number, total: number): string {
+  return index === 0 ? 'fastest route' : `alternative route ${index + 1} of ${total}`;
+}
+
+function formatRouteMinutes(minutes: number): string {
+  const whole = Math.max(0, Math.round(minutes));
+  return `${Math.floor(whole / 60)} h ${String(whole % 60).padStart(2, '0')} min`;
+}
+
+/**
+ * Routes to try, fastest first: OSRM's alternatives when the client offers
+ * them (one routing request), otherwise the historical single route. A
+ * duck-typed router double without `routeCandidates` keeps the old path.
+ */
+async function resolveRouteCandidates(
+  deps: PlannerDeps,
+  origin: { label: string; lat: number; lon: number },
+  destination: { label: string; lat: number; lon: number },
+  opts: ResolvedPlanOptions,
+  hooks: GuardHooks,
+): Promise<RouteResult[]> {
+  const router = deps.router as OsrmRouter & { routeCandidates?: OsrmRouter['routeCandidates'] };
+  const usable = (r: RouteResult | undefined): r is RouteResult =>
+    !!r && Number.isFinite(r.distanceKm) && r.distanceKm > 0 &&
+    Array.isArray(r.geometry) && r.geometry.length >= 2;
+  try {
+    if (typeof router.routeCandidates === 'function') {
+      const list = await router.routeCandidates(
+        origin, destination, hooks.signal, opts.via,
+        { alternatives: opts.routeAlternatives },
+      );
+      const clean = (Array.isArray(list) ? list : []).filter(usable);
+      if (clean.length > 0) return clean.slice(0, opts.routeAlternatives);
+    }
+    return [await deps.router.route(origin, destination, hooks.signal, opts.via)];
+  } catch (err) {
+    try { hooks.failureCollector.record({
+      endpointClass: 'none', phase: 'route', code: 'route_failed',
+    }); } catch { /* diagnostics never alter policy */ }
+    throw err;
+  }
+}
+
+/**
+ * Upstream calls a retry on this route still needs before its corridor scan
+ * can even finish. Returns null when the run can afford it, or an honest
+ * shortfall sentence when it cannot (so the verdicts already reached are
+ * reported instead of being lost to a doomed retry).
+ */
+function routeAttemptShortfall(route: RouteResult, budget: UpstreamBudget): string | null {
+  const samples = Math.ceil(Math.max(0, route.distanceKm) / CORRIDOR_STEP_KM) + 1;
+  const needed = samples + 1;
+  const remaining = Math.max(0, budget.maxAttempts - budget.attemptsMade);
+  if (remaining >= needed) return null;
+  return `not checked: the run had ${remaining} of ${budget.maxAttempts} upstream calls left, ` +
+    `short of the ~${needed} a ${Math.round(route.distanceKm)} km corridor scan needs`;
+}
+
+/** One plain warning line naming the routes dropped and the one used. */
+function announceRouteChange(plan: TripPlan, attempts: readonly RouteAttempt[]): void {
+  const used = attempts.find((a) => a.outcome === 'used');
+  const dropped = attempts.filter((a) => a.outcome !== 'used');
+  if (!used || dropped.length === 0) return;
+  const tried = dropped.map((a) =>
+    `${a.label} (${Math.round(a.distanceKm)} km) could not be charged: ${a.reason ?? 'no usable charger'}`,
+  );
+  plan.warnings.unshift(
+    `Route changed: ${tried.join('; ')}. This plan uses ${used.label} ` +
+    `(${Math.round(used.distanceKm)} km, ${formatRouteMinutes(used.durationMin)}).`,
+  );
+}
+
+/** Terminal failure after every affordable road route was tried and dropped. */
+function aggregateRouteFailure(
+  origin: { label: string },
+  destination: { label: string },
+  attempts: readonly RouteAttempt[],
+): PlanningError {
+  const code = attempts.every((a) => a.outcome === 'no_route') ? 'no_route' : 'infeasible';
+  const detail = attempts
+    .map((a) => `${a.label} (${Math.round(a.distanceKm)} km): ${a.reason ?? a.outcome}`)
+    .join(' | ');
+  return new PlanningError(
+    `None of the ${attempts.length} road routes between ${origin.label} and ` +
+    `${destination.label} could be charged. ${detail}`,
+    code,
+  );
+}
+
 function legFeasible(km: number, departSoc: number,
   opts: ResolvedPlanOptions, vehicle: VehicleConfig): boolean {
   return km <= opts.maxLegKm + 1e-6 &&
@@ -320,8 +445,69 @@ export async function planTripDetailed(
   };
 
   try {
-  const bundle = await planCore(deps, origin, destination, opts, vehicle, vehicleMeta, hooks);
-  return bundle;
+  // 1) Road routes to try, fastest first. Alternatives arrive from the same
+  //    routing request, so the next route costs no extra routing call. A
+  //    route is dropped only on a verdict about ITS OWN chargers; anything
+  //    else (coverage holes, throttling, deadline) stops the run honestly
+  //    instead of shopping for a friendlier route.
+  const routes = await resolveRouteCandidates(deps, origin, destination, opts, hooks);
+  const shared: SharedRunState = { detailStore: new Map(), routeAttempts: [] };
+  let lastError: PlanningError | null = null;
+  for (let i = 0; i < routes.length; i++) {
+    const route = routes[i] as RouteResult;
+    const label = routeAttemptLabel(i, routes.length);
+    try {
+      const bundle = await planCore(
+        deps, origin, destination, opts, vehicle, vehicleMeta, hooks, route, shared,
+      );
+      shared.routeAttempts.push({
+        index: i + 1, label, distanceKm: route.distanceKm,
+        durationMin: route.durationMin, outcome: 'used',
+      });
+      bundle.plan.routeCandidates = [...shared.routeAttempts];
+      announceRouteChange(bundle.plan, shared.routeAttempts);
+      bundle.routeAttempts = [...shared.routeAttempts];
+      return bundle;
+    } catch (err) {
+      // An alternative route's work hitting the run's attempt cap keeps the
+      // verdicts already reached instead of losing them to a cap error.
+      if (i > 0 && err instanceof UpstreamRunStoppedError &&
+          err.cause === 'budget-exhausted' && lastError) {
+        shared.routeAttempts.push({
+          index: i + 1, label, distanceKm: route.distanceKm, durationMin: route.durationMin,
+          outcome: 'infeasible',
+          reason: `not finished: the run hit its upstream attempt cap (${err.message})`,
+        });
+        break;
+      }
+      if (!(err instanceof PlanningError)) throw err;
+      // Never a verdict on the road route: report it and stop.
+      if (!ROUTE_VERDICT_CODES.has(err.code)) throw err;
+      shared.routeAttempts.push({
+        index: i + 1, label, distanceKm: route.distanceKm, durationMin: route.durationMin,
+        outcome: err.code === 'no_route' ? 'no_route' : 'infeasible',
+        reason: err.message,
+      });
+      lastError = err;
+      const next = routes[i + 1];
+      if (!next) break;
+      const shortfall = routeAttemptShortfall(next, runBudget);
+      if (shortfall !== null) {
+        shared.routeAttempts.push({
+          index: i + 2, label: routeAttemptLabel(i + 1, routes.length),
+          distanceKm: next.distanceKm, durationMin: next.durationMin,
+          outcome: 'infeasible', reason: shortfall,
+        });
+        break;
+      }
+    }
+  }
+  if (!lastError) throw new Error('No road route could be planned');
+  // A single route keeps its historical error untouched; several attempts
+  // report every route and why it was dropped.
+  throw shared.routeAttempts.length > 1
+    ? aggregateRouteFailure(origin, destination, shared.routeAttempts)
+    : lastError;
   } catch (err) {
   // ONE attachment point: convert wrapper stops into honest not_determined
   // first, then stamp every not_determined outcome. Diagnostic work is
@@ -571,7 +757,12 @@ async function planCore(
   vehicle: VehicleConfig,
   vehicleMeta: PlanVehicleMeta,
   hooks: GuardHooks,
+  /** The road route for THIS attempt (fastest first, then alternatives). */
+  route: RouteResult,
+  /** Run-wide evidence shared by every attempt in this run. */
+  shared: SharedRunState,
 ): Promise<PlanBundle> {
+  const processedBaseline = hooks.stats.candidatesProcessed;
   const reportProgress = (): void => {
     if (!hooks.onProgress) return;
     try { hooks.onProgress({ ...hooks.stats }); } catch { /* advisory only */ }
@@ -624,16 +815,9 @@ async function planCore(
     } : {}),
   };
 
-  // 1) Fastest route (free OSRM).
-  let route: Awaited<ReturnType<OsrmRouter['route']>>;
-  try {
-    route = await deps.router.route(origin, destination, hooks.signal, opts.via);
-  } catch (err) {
-    try { hooks.failureCollector.record({
-      endpointClass: 'none', phase: 'route', code: 'route_failed',
-    }); } catch { /* diagnostics never alter policy */ }
-    throw err;
-  }
+  // 1) The road route for THIS attempt. The caller fetched the fastest route
+  //    and its alternatives once; a route that cannot be charged is dropped
+  //    there and the next one is planned here instead.
   const cum = cumulativeKm(route.geometry);
   const totalKm = cum[cum.length - 1] as number;
 
@@ -714,6 +898,25 @@ async function planCore(
   //    decides pace (25/60s + 2s are conservative PROJECT SAFETY DEFAULTS,
   //    not a provider contract).
   const detailCache = new Map<number, Candidate>();
+  /**
+   * Station evidence this RUN already paid for (an earlier road route in the
+   * same run), keyed by station id. Reusing it costs no upstream call and no
+   * freshness: it was fetched live minutes ago in this same run, and nothing
+   * is persisted. The route-specific chainage/off-route geometry always comes
+   * from the CURRENT corridor, never from the stored attempt.
+   */
+  const reuseStoredDetail = (c: CorridorCandidate): boolean => {
+    const stored = shared.detailStore.get(c.stationId);
+    if (!stored) return false;
+    detailCache.set(c.stationId, {
+      candidate: c,
+      summary: stored.summary,
+      view: stored.view,
+      ...(stored.selectedCharger ? { selectedCharger: stored.selectedCharger } : {}),
+    });
+    warnings.push(...stored.warnings);
+    return true;
+  };
   /** Candidates whose per-station lookup completed WITHOUT data (fetch
    *  error or a 200 with a null station): UNKNOWN - unlike known-unusable
    *  stations (all-faulted plugs), an unknown candidate could have been
@@ -727,6 +930,9 @@ async function planCore(
     fetchedAt: Date,
     recordDetail: (code: ProviderFailureCode) => void,
   ): void => {
+    // Station-specific notes are collected first so they can be stored with
+    // the evidence and re-emitted wherever this run reuses it.
+    const notes: string[] = [];
     // A details payload must describe the station actually requested.
     // Otherwise another station's plugs could inherit this candidate's
     // chainage and reachability. Treat that lookup as unknown, not usable.
@@ -754,7 +960,7 @@ async function planCore(
       if (summary.hasInvalidUsableAvailability) {
         recordDetail('invalid_connector_availability');
         if (!summary.isUsable) throw new Error('Usable connector availability is malformed');
-        warnings.push(`Station "${c.name}" (${c.stationId}) has invalid connector availability; only independently usable plugs support this plan.`);
+        notes.push(`Station "${c.name}" (${c.stationId}) has invalid connector availability; only independently usable plugs support this plan.`);
       }
       if (summary.hasInvalidUsablePower) recordDetail('invalid_charger_power');
       if (summary.isUsable && summary.hasInvalidUsablePower && summary.maxKw == null) {
@@ -764,11 +970,11 @@ async function planCore(
         throw new Error('Usable charger power is malformed');
       }
       if (summary.isUsable && summary.maxKw != null && (summary.hasInvalidUsablePower || summary.hasMissingUsablePower)) {
-        warnings.push(`Station "${c.name}" (${c.stationId}) has incomplete charger power data; planning uses a charger with known power only.`);
+        notes.push(`Station "${c.name}" (${c.stationId}) has incomplete charger power data; planning uses a charger with known power only.`);
       }
       if (summary.hasInvalidSelectedTariff) recordDetail('invalid_tariff');
       if (summary.hasInvalidSelectedTariff) {
-        warnings.push(`Station "${c.name}" (${c.stationId}) has an invalid tariff; its charging cost is unknown.`);
+        notes.push(`Station "${c.name}" (${c.stationId}) has an invalid tariff; its charging cost is unknown.`);
       }
       const concreteMax = opts.maxChargerKw;
       const certification = Number.isFinite(concreteMax) && concreteMax > 0
@@ -778,26 +984,38 @@ async function planCore(
         throw new Error('Usable CCS2 charger power is incomplete, so cap compliance is unknown');
       }
       if (certification?.status === 'policy-ineligible') {
-        warnings.push(`Skipping "${c.name}" (${c.stationId}): no usable charger is rated at or below the configured kW cap.`);
+        notes.push(`Skipping "${c.name}" (${c.stationId}): no usable charger is rated at or below the configured kW cap.`);
       }
       const capSelected = certification?.status === 'selected' ? certification.selected : null;
       if (certification?.status !== 'policy-ineligible') {
+        const view = toStationView(response.station, fetchedAt);
+        const selectedCharger = capSelected
+          ? { ...capSelected, lastUsedOn: response.station.chargers.find(ch => ch.chargerId === capSelected.chargerId)?.lastUsedOn ?? null }
+          : undefined;
         detailCache.set(c.stationId, {
           candidate: c,
           summary,
-          view: toStationView(response.station, fetchedAt),
-          ...(capSelected
-            ? { selectedCharger: { ...capSelected, lastUsedOn: response.station.chargers.find(ch => ch.chargerId === capSelected.chargerId)?.lastUsedOn ?? null } }
-            : {}),
+          view,
+          ...(selectedCharger ? { selectedCharger } : {}),
         });
+        shared.detailStore.set(c.stationId, {
+          summary,
+          view,
+          ...(selectedCharger ? { selectedCharger } : {}),
+          warnings: [...notes],
+        });
+        warnings.push(...notes);
         hooks.stats.candidatesDetailed = detailCache.size;
         reportProgress();
+      } else {
+        warnings.push(...notes);
       }
     } else {
       // 200 with a null station: data inconsistency - an unknown, not a
       // verdict; leave a visible hole instead of passing silently
       recordDetail('null_station');
       unknownCandidates.add(c.stationId);
+      warnings.push(...notes);
       warnings.push(`Skipping "${c.name}" (${c.stationId}): the station returned no data.`);
     }
   };
@@ -826,6 +1044,7 @@ async function planCore(
 
   const fetchCandidate = async (c: CorridorCandidate): Promise<void> => {
     if (detailCache.has(c.stationId)) return;
+    if (reuseStoredDetail(c)) return;
     const seq: { value: number | null } = { value: null };
     const recordDetail = recordDetailFor(seq);
     try {
@@ -852,13 +1071,17 @@ async function planCore(
    *  processed/detailed counters stay truthful for the retained progress. */
   const fetchBulkFor = async (pool: readonly CorridorCandidate[]): Promise<void> => {
     if (pool.length === 0) return;
+    // A station whose live detail this run already holds needs no second
+    // lookup: that would spend the run's attempt budget twice for one fact.
+    const pending = pool.filter((c) => !detailCache.has(c.stationId));
+    if (pending.length === 0) return;
     const processed = new Set<number>();
     const ingestBulkItem = (
       item: import('./statiq.js').BulkItemResult<import('./statiq.js').StationDetailsWithMeta> | undefined,
       index: number,
     ): void => {
       if (processed.has(index)) return;
-      const c = pool[index];
+      const c = pending[index];
       if (!c) return;
       processed.add(index);
       const seq: { value: number | null } = { value: null };
@@ -883,7 +1106,7 @@ async function planCore(
     let returned: readonly import('./statiq.js').BulkItemResult<import('./statiq.js').StationDetailsWithMeta>[] = [];
     try {
       returned = await deps.statiq.detailsBulk(
-        pool.map((c) => c.stationId), hooks.signal,
+        pending.map((c) => c.stationId), hooks.signal,
         { endpointClass: 'stations/details', phase: 'details' }, ingestBulkItem);
     } catch (err) {
       // Retain every callback-ingested item; remaining candidates are NOT
@@ -895,14 +1118,18 @@ async function planCore(
     // Dual coverage: doubles without a callback still return a complete list.
     // The Set prevents any double-ingest for clients that did call back.
     for (let i = 0; i < returned.length; i++) ingestBulkItem(returned[i], i);
-    for (let i = 0; i < pool.length; i++) {
+    for (let i = 0; i < pending.length; i++) {
       if (!processed.has(i)) ingestBulkItem(undefined, i);
     }
   };
   const fetchAllBulk = (): Promise<void> => fetchBulkFor(corridor.candidates);
 
+  // Reuse this run's earlier-route evidence BEFORE any new lookup, so a
+  // second road route only pays for stations it has not already seen.
+  for (const c of corridor.candidates) reuseStoredDetail(c);
+
   /** Lookup bookkeeping for SMART search: a candidate is requested once. */
-  const requested = new Set<number>();
+  const requested = new Set<number>(detailCache.keys());
   const fetchSome = async (pool: readonly CorridorCandidate[]): Promise<void> => {
     const todo = pool.filter((c) => !requested.has(c.stationId));
     if (todo.length === 0) return;
@@ -1110,7 +1337,7 @@ async function planCore(
     search: {
       mode: smart ? 'smart' : 'thorough',
       candidatesFound: corridor.candidates.length,
-      candidatesChecked: hooks.stats.candidatesProcessed,
+      candidatesChecked: hooks.stats.candidatesProcessed - processedBaseline,
     },
     warnings,
     // AI flow only: candidate summary WITHOUT occupancy (usable plugs are
@@ -1119,7 +1346,7 @@ async function planCore(
       ? { candidates: usable.map(toAiCandidate) }
       : {}),
   };
-  return { plan, usableCandidates: usable, route };
+  return { plan, usableCandidates: usable, route, routeAttempts: [] };
 }
 
 /** AI-safe candidate projection: no plug occupancy, no health detail. */
