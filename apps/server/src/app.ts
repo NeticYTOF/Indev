@@ -1444,6 +1444,43 @@ function mockGeocode(q: string) {
   );
 }
 
+// Mock planning derives its numbers from the endpoints it was given: the
+// straight line between them, scaled by a road factor, then one mock stop
+// roughly every MOCK_STOP_SPACING_KM. The shape stays the same (a stop with an
+// arrival and departure charge, a tariff and a charge time) but the distance,
+// the legs, the stop count and the arrival charge follow the route the user
+// actually typed, so a demo can never answer a different journey.
+const MOCK_ROAD_FACTOR = 1.25;
+const MOCK_STOP_SPACING_KM = 190;
+const MOCK_AVG_SPEED_KMH = 55;
+const MOCK_CHARGE_KW = 55;
+const MOCK_MAX_STOPS = 6;
+const MOCK_FALLBACK_DISTANCE_KM = 415.2;
+
+function mockStraightLineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const toRad = (d: number): number => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function mockRound1(v: number): number {
+  return Math.round(v * 10) / 10;
+}
+
+/** Road distance for a mock route, or null when the endpoints cannot give one. */
+function mockRouteDistanceKm(
+  origin: { lat: number; lon: number },
+  destination: { lat: number; lon: number },
+): number | null {
+  const coords = [origin.lat, origin.lon, destination.lat, destination.lon];
+  if (!coords.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  const straight = mockStraightLineKm(origin, destination);
+  if (!Number.isFinite(straight) || straight <= 0.5) return null;
+  return mockRound1(straight * MOCK_ROAD_FACTOR);
+}
+
 function mockPlan(
   origin: { label: string; lat: number; lon: number },
   destination: { label: string; lat: number; lon: number },
@@ -1451,6 +1488,82 @@ function mockPlan(
   startSocPct?: number,
 ): TripPlan {
   const now = new Date().toISOString();
+  const derived = mockRouteDistanceKm(origin, destination);
+  const warnings: string[] = [];
+  if (derived === null) {
+    warnings.push(
+      'Mock route distance could not be derived from these endpoints (missing, invalid or identical coordinates), so this plan shows the fixed demo route.',
+    );
+  }
+  const distanceKm = derived ?? MOCK_FALLBACK_DISTANCE_KM;
+  const stopCount = derived === null
+    ? 2
+    : Math.min(MOCK_MAX_STOPS, Math.max(1, Math.round(distanceKm / MOCK_STOP_SPACING_KM)));
+
+  const batteryKwh = resolved.batteryKwh > 0 ? resolved.batteryKwh : 75;
+  const rangeKm = resolved.realWorldRangeKm && resolved.realWorldRangeKm > 0
+    ? resolved.realWorldRangeKm
+    : resolved.claimedRangeKm && resolved.claimedRangeKm > 0 ? resolved.claimedRangeKm : 400;
+  const socPerKm = 100 / rangeKm;
+  const legKm = distanceKm / (stopCount + 1);
+  const templates = [
+    { stationId: 9101, name: 'Statiq Highway Plaza', tariff: 22, detourKm: 0.4 },
+    { stationId: 9102, name: 'Tata Power Charge Zone', tariff: 21.5, detourKm: 1.1 },
+  ];
+
+  const stops: Array<Record<string, unknown>> = [];
+  let soc = Math.min(100, Math.max(0, startSocPct ?? 100));
+  let chainageKm = 0;
+  let clockMin = 0;
+  let chargeTimeMinTotal = 0;
+  let chargeKwhTotal = 0;
+  let priceTotal = 0;
+
+  for (let i = 0; i < stopCount; i += 1) {
+    const template = templates[i % templates.length]!;
+    chainageKm = mockRound1(legKm * (i + 1));
+    clockMin += (legKm / MOCK_AVG_SPEED_KMH) * 60;
+    const arriveSocPct = Math.max(2, Math.round(soc - legKm * socPerKm));
+    const leaveSocPct = Math.min(95, arriveSocPct + Math.max(10, Math.round(40 - arriveSocPct * 0.2)));
+    const chargeKwh = mockRound1(((leaveSocPct - arriveSocPct) / 100) * batteryKwh);
+    const chargeTimeMin = Math.max(1, Math.round((chargeKwh / MOCK_CHARGE_KW) * 60));
+    const estPriceInr = Math.round(chargeKwh * template.tariff);
+    const arrivalEtaMin = Math.round(clockMin);
+    clockMin += chargeTimeMin;
+
+    // Keep the mock station on the line it belongs to, so the map pins sit on
+    // the route the plan is describing.
+    const view = mockStationView(template.stationId, template.name, chainageKm);
+    const fraction = distanceKm > 0 ? chainageKm / distanceKm : 0;
+    view.lat = origin.lat + (destination.lat - origin.lat) * fraction;
+    view.lon = origin.lon + (destination.lon - origin.lon) * fraction;
+
+    stops.push({
+      station: view,
+      chainageKm,
+      legKm: mockRound1(legKm),
+      detourKm: template.detourKm,
+      arriveSocPct,
+      leaveSocPct,
+      chargeKwh,
+      pricePerKwh: template.tariff,
+      estPriceInr,
+      chargeTimeMin,
+      arrivalEtaMin,
+      departureEtaMin: arrivalEtaMin + chargeTimeMin,
+    });
+
+    soc = leaveSocPct;
+    chargeTimeMinTotal += chargeTimeMin;
+    chargeKwhTotal += chargeKwh;
+    priceTotal += estPriceInr;
+  }
+
+  const finalLegKm = mockRound1(distanceKm - chainageKm);
+  clockMin += (finalLegKm / MOCK_AVG_SPEED_KMH) * 60;
+  const finalSocPct = Math.max(1, Math.round(soc - finalLegKm * socPerKm));
+  const driveTimeMin = Math.round((distanceKm / MOCK_AVG_SPEED_KMH) * 60);
+
   return {
     id: `mock-${Date.now()}`,
     createdAt: now,
@@ -1466,57 +1579,27 @@ function mockPlan(
     ...(startSocPct !== undefined ? { startSocPct } : {}),
     status: 'ok',
     source: 'synthetic',
-    routeDistanceKm: 415.2,
-    routeDurationMin: 432,
+    routeDistanceKm: distanceKm,
+    routeDurationMin: driveTimeMin,
     geometry: [
       { lat: origin.lat, lon: origin.lon },
       { lat: (origin.lat + destination.lat) / 2, lon: (origin.lon + destination.lon) / 2 },
       { lat: destination.lat, lon: destination.lon },
     ],
-    stops: [
-      {
-        station: mockStationView(9101, 'Statiq Highway Plaza', 195),
-        chainageKm: 198,
-        legKm: 198,
-        detourKm: 0.4,
-        arriveSocPct: 45,
-        leaveSocPct: 52,
-        chargeKwh: 5,
-        pricePerKwh: 22,
-        estPriceInr: 110,
-        chargeTimeMin: 6,
-        arrivalEtaMin: 206,
-        departureEtaMin: 212,
-      },
-      {
-        station: mockStationView(9102, 'Tata Power Charge Zone', 402),
-        chainageKm: 405,
-        legKm: 207,
-        detourKm: 1.1,
-        arriveSocPct: 46,
-        leaveSocPct: 81,
-        chargeKwh: 25,
-        pricePerKwh: 21.5,
-        estPriceInr: 538,
-        chargeTimeMin: 26,
-        arrivalEtaMin: 421,
-        departureEtaMin: 447,
-      },
-    ],
+    stops: stops as unknown as TripPlan['stops'],
     totals: {
-      distanceKm: 415.2,
-      driveTimeMin: 432,
-      chargeTimeMin: 32,
-      totalTimeMin: 464,
-      chargeKwh: 30,
-      estPriceInr: 648,
-      finalSocPct: 64,
+      distanceKm,
+      driveTimeMin,
+      chargeTimeMin: chargeTimeMinTotal,
+      totalTimeMin: driveTimeMin + chargeTimeMinTotal,
+      chargeKwh: mockRound1(chargeKwhTotal),
+      estPriceInr: priceTotal,
+      finalSocPct,
     },
-    stationsSeen: 48,
-    warnings: [],
+    stationsSeen: Math.max(3, Math.round(distanceKm / 8.65)),
+    warnings,
   } as TripPlan;
 }
-
 function mockStationView(stationId: number, name: string, chainageKm: number) {
   // positions along the straight mock route for map rendering
   return {
