@@ -929,4 +929,18 @@ html.boot-on .boot-word { font-size: 52px !important; }
 .ss-close:hover { transform: none !important; border-color: var(--ink-3) !important; }
 .ss-close:hover span, .ss-close:hover span::after { background: var(--ink) !important; }
 
+/* Results header: stone | route + vehicle; any extra line (live search
+   coverage, notes) runs full width underneath instead of squeezing the
+   destination into a narrow column. */
+.plan-results .plan-head .ms-slot { grid-column: 1; grid-row: 1 / span 2; }
+.plan-results .plan-head > .plan-route { grid-column: 2; grid-row: 1; min-width: 0; }
+.plan-results .plan-head > .plan-vehicle { grid-column: 2; grid-row: 2; }
+.plan-results .plan-head > :not(.ms-slot):not(.plan-route):not(.plan-vehicle) {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  margin: 22px 0 0 !important;
+  font: 400 12px/1.4 var(--font) !important;
+  color: var(--ink-3) !important;
+}
+
 } /* @media screen */
