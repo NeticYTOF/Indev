@@ -27,6 +27,8 @@ import { chargeTimeMin, kwhForSocDelta, socAfterDriving,
   socAfterDrivingUncapped, socRequiredUncapped, HARIER_EV_75, type VehicleConfig } from './vehicle.js';
 import { RouterError, type OsrmRouter, type RouteResult } from './router.js';
 import { CORRIDOR_STEP_KM } from './corridor.js';
+import { announceRouteChange, aggregateRouteFailureMessage, routeAttemptLabel,
+  routeCandidatesFor, ROUTE_VERDICT_CODES } from './route-attempts.js';
 import { isAbortLike, StatiqRunFatalError, type StatiqClient } from './statiq.js';
 import { UpstreamBudget, UpstreamRunStoppedError } from './upstream-budget.js';
 import { estimateRunWork } from './work-estimate.js';
@@ -226,55 +228,6 @@ export function resolvePlanOptions(options: PlanOptions): ResolvedPlanOptions {
   }
   return merged;
 }
-/** Failure codes that are a verdict on the ROAD ROUTE, so another road
- *  route is worth trying. Every other code (not_determined, network,
- *  throttled, budget, deadline, candidate holes, AI provider) says nothing
- *  about this route's chargers and must never trigger a route change. */
-const ROUTE_VERDICT_CODES: ReadonlySet<string> = new Set(['infeasible', 'no_route']);
-
-function routeAttemptLabel(index: number, total: number): string {
-  return index === 0 ? 'fastest route' : `alternative route ${index + 1} of ${total}`;
-}
-
-function formatRouteMinutes(minutes: number): string {
-  const whole = Math.max(0, Math.round(minutes));
-  return `${Math.floor(whole / 60)} h ${String(whole % 60).padStart(2, '0')} min`;
-}
-
-/**
- * Routes to try, fastest first: OSRM's alternatives when the client offers
- * them (one routing request), otherwise the historical single route. A
- * duck-typed router double without `routeCandidates` keeps the old path.
- */
-async function resolveRouteCandidates(
-  deps: PlannerDeps,
-  origin: { label: string; lat: number; lon: number },
-  destination: { label: string; lat: number; lon: number },
-  opts: ResolvedPlanOptions,
-  hooks: GuardHooks,
-): Promise<RouteResult[]> {
-  const router = deps.router as OsrmRouter & { routeCandidates?: OsrmRouter['routeCandidates'] };
-  const usable = (r: RouteResult | undefined): r is RouteResult =>
-    !!r && Number.isFinite(r.distanceKm) && r.distanceKm > 0 &&
-    Array.isArray(r.geometry) && r.geometry.length >= 2;
-  try {
-    if (typeof router.routeCandidates === 'function') {
-      const list = await router.routeCandidates(
-        origin, destination, hooks.signal, opts.via,
-        { alternatives: opts.routeAlternatives },
-      );
-      const clean = (Array.isArray(list) ? list : []).filter(usable);
-      if (clean.length > 0) return clean.slice(0, opts.routeAlternatives);
-    }
-    return [await deps.router.route(origin, destination, hooks.signal, opts.via)];
-  } catch (err) {
-    try { hooks.failureCollector.record({
-      endpointClass: 'none', phase: 'route', code: 'route_failed',
-    }); } catch { /* diagnostics never alter policy */ }
-    throw err;
-  }
-}
-
 /**
  * Upstream calls a retry on this route still needs before its corridor scan
  * can even finish. Returns null when the run can afford it, or an honest
@@ -290,35 +243,28 @@ function routeAttemptShortfall(route: RouteResult, budget: UpstreamBudget): stri
     `short of the ~${needed} a ${Math.round(route.distanceKm)} km corridor scan needs`;
 }
 
-/** One plain warning line naming the routes dropped and the one used. */
-function announceRouteChange(plan: TripPlan, attempts: readonly RouteAttempt[]): void {
-  const used = attempts.find((a) => a.outcome === 'used');
-  const dropped = attempts.filter((a) => a.outcome !== 'used');
-  if (!used || dropped.length === 0) return;
-  const tried = dropped.map((a) =>
-    `${a.label} (${Math.round(a.distanceKm)} km) could not be charged: ${a.reason ?? 'no usable charger'}`,
-  );
-  plan.warnings.unshift(
-    `Route changed: ${tried.join('; ')}. This plan uses ${used.label} ` +
-    `(${Math.round(used.distanceKm)} km, ${formatRouteMinutes(used.durationMin)}).`,
-  );
-}
-
-/** Terminal failure after every affordable road route was tried and dropped. */
-function aggregateRouteFailure(
-  origin: { label: string },
-  destination: { label: string },
-  attempts: readonly RouteAttempt[],
-): PlanningError {
-  const code = attempts.every((a) => a.outcome === 'no_route') ? 'no_route' : 'infeasible';
-  const detail = attempts
-    .map((a) => `${a.label} (${Math.round(a.distanceKm)} km): ${a.reason ?? a.outcome}`)
-    .join(' | ');
-  return new PlanningError(
-    `None of the ${attempts.length} road routes between ${origin.label} and ` +
-    `${destination.label} could be charged. ${detail}`,
-    code,
-  );
+/**
+ * Routes to try, fastest first: OSRM's alternatives when the client offers
+ * them (one routing request), otherwise the historical single route. A
+ * duck-typed router double without `routeCandidates` keeps the old path.
+ */
+async function resolveRouteCandidates(
+  deps: PlannerDeps,
+  origin: { label: string; lat: number; lon: number },
+  destination: { label: string; lat: number; lon: number },
+  opts: ResolvedPlanOptions,
+  hooks: GuardHooks,
+): Promise<RouteResult[]> {
+  try {
+    return await routeCandidatesFor(
+      deps.router, origin, destination, opts.via, hooks.signal, opts.routeAlternatives,
+    );
+  } catch (err) {
+    try { hooks.failureCollector.record({
+      endpointClass: 'none', phase: 'route', code: 'route_failed',
+    }); } catch { /* diagnostics never alter policy */ }
+    throw err;
+  }
 }
 
 function legFeasible(km: number, departSoc: number,
@@ -505,9 +451,11 @@ export async function planTripDetailed(
   if (!lastError) throw new Error('No road route could be planned');
   // A single route keeps its historical error untouched; several attempts
   // report every route and why it was dropped.
-  throw shared.routeAttempts.length > 1
-    ? aggregateRouteFailure(origin, destination, shared.routeAttempts)
-    : lastError;
+  if (shared.routeAttempts.length > 1) {
+    const aggregate = aggregateRouteFailureMessage(origin, destination, shared.routeAttempts);
+    throw new PlanningError(aggregate.message, aggregate.code);
+  }
+  throw lastError;
   } catch (err) {
   // ONE attachment point: convert wrapper stops into honest not_determined
   // first, then stamp every not_determined outcome. Diagnostic work is

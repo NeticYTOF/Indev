@@ -12,6 +12,7 @@ export * from './vehicle.js';
 export * from './vehicle-catalog.js';
 export * from './corridor.js';
 export * from './plan-types.js';
+export * from './route-attempts.js';
 export * from './planner.js';
 export * from './route-legs.js';
 export * from './ai-plan.js';
