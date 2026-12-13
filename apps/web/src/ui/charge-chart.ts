@@ -102,7 +102,7 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
   host.innerHTML =
     `<header class="cc-head">` +
       `<div><h4 class="cc-title">Battery along the route</h4>` +
-      `<p class="cc-sub">Planned charge at every kilometre. Hover or drag to scrub.</p></div>` +
+      `<p class="cc-sub">Planned charge at every kilometre. Drag across the chart to scrub.</p></div>` +
       `<div class="cc-readout" aria-hidden="true">` +
         `<span class="cc-read-soc"><number-flow class="cc-nf-soc"></number-flow><i>%</i></span>` +
         `<span class="cc-read-km"><number-flow class="cc-nf-km"></number-flow> km</span>` +

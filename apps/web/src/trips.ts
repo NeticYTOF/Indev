@@ -462,7 +462,7 @@ export function renderTripsDrawer(
           !drawer.classList.contains('hidden') && document.activeElement === focusAfterReplacement) {
         drawer.querySelector<HTMLElement>(options.focusKey)?.focus({ preventScroll: true });
       }
-    } catch (err) {
+    } catch {
       loadState = 'error';
       if (searchInput) searchInput.disabled = true;
       if (sortSelect) sortSelect.disabled = true;
@@ -471,7 +471,9 @@ export function renderTripsDrawer(
       if (clearFilters) clearFilters.disabled = true;
       list.innerHTML = '';
       if (resultCount) resultCount.textContent = 'Saved trips could not be loaded.';
-      list.appendChild(el(`<p class="hint">Could not load trips: ${escapeHtml(err instanceof Error ? err.message : 'unknown error')}</p>`));
+      // The server's message can carry request data or a credential, so the
+      // drawer says what happened and what to do, never what the server said.
+      list.appendChild(el('<p class="hint">Could not load trips. Close this panel and open it again to retry.</p>'));
     }
   };
   void load();
