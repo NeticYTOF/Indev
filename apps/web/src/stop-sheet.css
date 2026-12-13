@@ -75,6 +75,10 @@
   letter-spacing: -0.02em;
   color: var(--ink);
   outline: none;
+  /* A station name is how the reader tells one charger from another, so it
+     wraps rather than clipping: one unbroken token wider than the panel would
+     otherwise run past its box with no ellipsis and no second line. */
+  overflow-wrap: anywhere;
 }
 .ss-title:focus-visible { text-decoration: underline 2px var(--cap); text-underline-offset: 4px; }
 
@@ -321,6 +325,10 @@
   margin-top: 4px;
   font-size: 12px;
   color: var(--ink-3);
+  /* The line repeats the station name, so an unbroken token must wrap inside
+     the card instead of widening the box past the card's clipped edge. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .stop-leg::before {
   content: '';
