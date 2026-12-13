@@ -956,6 +956,14 @@ select.select[data-vehicle] { height: 50px; border-radius: 14px; font-weight: 60
 @media (max-width: 480px) {
   .trip-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The plan sidebar keeps the strip at about 373px, so a three-track cell
+   holds roughly 91px of content. At 22px "1 h 40 min" needs 102px and
+   spills into the next cell, so above phone width the type steps down and
+   the side padding tightens until the longest value fits. */
+@media (min-width: 481px) {
+  .trip-strip .strip-cell { padding-left: 12px; padding-right: 12px; }
+  .trip-strip .strip-num { font-size: 19px; }
+}
 .strip-label { font-weight: 600; }
 .strip-num.is-counting { color: transparent; }
 .strip-num.is-counting .unit { color: transparent; }
