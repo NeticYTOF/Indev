@@ -6,6 +6,7 @@ This is the project issue ledger, not a claim that the app is finished. "Verifie
 
 ## Current state
 
+- Route fallback shipped in `ce08f97`: the planner asks OSRM for alternatives inside the same routing request, tries them fastest-first, and drops a route only on a verdict about that route's own chargers (infeasible / no_route). Coverage holes, throttling, the deadline and the attempt cap never trigger a route change; they stop the run as before. Station details already fetched on a dropped route are reused for the next one inside the same run, and the run checks it can still afford another corridor scan before retrying. Verified offline only (1,485 repository tests plus full application and browser type checks); no live Statiq route was run for this change, so no live success is claimed.
 - Latest verified published implementation: [`09c17b3`](https://github.com/NeticYTOF/Indev/commit/09c17b35dda01e7582ffef7eb7d29b743b4c8372). Earlier commits remain historical implementation milestones.
 - Fresh public-clone offline audit of `09c17b3`: 1,315 repository tests across 85 files; separately, 92 independent cases across 8 files. Complete application/browser type checks and the web build passed with the known bundle-size warning only. These counts are separate offline checks, not a combined total or live success.
 - A genuine completed live route and its uncut, normal-speed screen recording are still missing.
