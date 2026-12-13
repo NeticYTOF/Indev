@@ -89,3 +89,51 @@ test('an unbroken station name wraps instead of clipping at 390 and 1000', async
     await page.waitForTimeout(400);
   }
 });
+
+/**
+ * The saved-trip header names the same places in a display size, and it used
+ * to cut them off at the panel edge. It must wrap for the same reason.
+ */
+test('a saved trip header wraps an unbroken place name at 390 and 1000', async ({ page }) => {
+  const savedTrip = {
+    id: 'a', name: unbroken, createdAt: '2026-01-03T00:00:00Z',
+    origin: { label: unbroken, lat: 28.6, lon: 77.2 }, destination: { label: unbroken, lat: 26.9, lon: 75.8 },
+    routeDistanceKm: 280, geometry: [[28.6, 77.2], [26.9, 75.8]], vehicle: { label: 'Fixture EV' },
+    totals: { totalTimeMin: 210, chargeTimeMin: 20, finalSocPct: 25, distanceKm: 280 }, stations: [],
+  };
+  await page.route(/^https?:\/\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
+    else await route.abort();
+  });
+  await page.route('**/api/trips', (route) => route.fulfill({ json: { trips: [savedTrip] } }));
+
+  for (const width of [390, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(800);
+    await page.locator('#trips-button').click();
+    await page.waitForTimeout(600);
+    await page.locator('.trip-row').first().getByRole('button', { name: /Open/i }).first().click();
+    await page.waitForTimeout(900);
+
+    const route = await page.evaluate(() => {
+      const head = document.querySelector('.plan-head') as HTMLElement | null;
+      const route = document.querySelector('.plan-route') as HTMLElement | null;
+      if (!head || !route) return null;
+      const headBox = head.getBoundingClientRect();
+      const children = Array.from(route.querySelectorAll<HTMLElement>('.origin, .destination')).map((el) => ({
+        text: (el.textContent ?? '').trim(),
+        right: el.getBoundingClientRect().right,
+      }));
+      return { headRight: headBox.right, routeFits: route.scrollWidth <= route.clientWidth + 1, children };
+    });
+    expect(route, `the plan header exists at ${width}px`).not.toBeNull();
+    expect(route!.routeFits, `the place names wrap inside the header at ${width}px`).toBe(true);
+    for (const child of route!.children) {
+      expect(child.text, `the header names the place at ${width}px`).toBe(unbroken);
+      expect(child.right, `the name stays inside the header at ${width}px`).toBeLessThanOrEqual(route!.headRight + 1);
+    }
+  }
+});

@@ -1544,6 +1544,9 @@ details.warning-group[open] > :not(summary) {
   flex-direction: column;
   align-items: flex-start;
   gap: 0;
+  /* A place name is how the reader knows which trip this is, so one unbroken
+     token wraps inside the panel instead of being cut off mid-word. */
+  overflow-wrap: anywhere;
 }
 
 .plan-route .origin {
