@@ -125,3 +125,56 @@ test('compare mode takes the covered map out of the tab order', async ({ page })
   expect(after.controls).toBe('visible');
   expect(after.zoomReachable, 'zoom control is clickable again').toBe(true);
 });
+
+
+/**
+ * The map is inert while comparing, so every way out of the compare workspace
+ * has to hand it back. A path that forgets would leave the map dead for the
+ * rest of the session.
+ */
+test('every way out of compare mode hands the map back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.route(/^https?:\/\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
+    else await route.abort();
+  });
+  await page.route('**/api/trips', (route) => route.fulfill({ json: { trips: [trip('a', 'Delhi to Jaipur'), trip('b', 'Pune to Goa')] } }));
+  await page.goto('/');
+  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(800);
+
+  const mapState = () => page.evaluate(() => {
+    const map = document.getElementById('map') as (HTMLElement & { inert: boolean }) | null;
+    return {
+      inert: map?.inert === true,
+      controls: getComputedStyle(document.querySelector('.maplibregl-control-container') as HTMLElement).visibility,
+    };
+  });
+
+  const openCompare = async () => {
+    await page.locator('#trips-button').click();
+    await page.waitForTimeout(400);
+    const toggles = page.locator('.trip-row [data-compare-toggle]');
+    await toggles.nth(0).click();
+    await toggles.nth(1).click();
+    await page.locator('[data-compare-selected]').click();
+    await page.locator('[data-trip-compare]').waitFor();
+    await page.waitForTimeout(400);
+  };
+
+  for (const exit of ['escape', 'clear', 'remove'] as const) {
+    await page.reload();
+    await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(600);
+    await openCompare();
+    expect((await mapState()).inert, `map inert while comparing (${exit} case)`).toBe(true);
+    if (exit === 'escape') await page.keyboard.press('Escape');
+    if (exit === 'clear') await page.locator('[data-compare-clear]').click();
+    if (exit === 'remove') await page.locator('[data-compare-remove]').first().click();
+    await page.waitForTimeout(600);
+    const after = await mapState();
+    expect(after.inert, `map is usable again after ${exit}`).toBe(false);
+    expect(after.controls, `controls are visible again after ${exit}`).toBe('visible');
+  }
+});
