@@ -1,7 +1,8 @@
 /**
  * Tap a stop: map markers and card buttons open a stop-details sheet with
  * distances, the full charger list and an explicit live-status fetch.
- * Uses the synthetic Delhi → Jaipur plan (2 stops, 415.2 km).
+ * Uses the synthetic Delhi → Jaipur plan. The mock distance now follows the
+ * endpoints, so leg figures are read from the plan instead of pinned.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -17,11 +18,18 @@ async function outsideAborted(page: Page): Promise<void> {
   }));
 }
 
-async function planTwoStops(page: Page): Promise<void> {
+interface PlannedStop { chainageKm: number; legKm: number }
+
+async function planTwoStops(page: Page): Promise<{ distanceKm: number; stops: PlannedStop[] }> {
   await outsideAborted(page);
+  let planned: { distanceKm: number; stops: PlannedStop[] } | null = null;
   await page.route('**/api/plan', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
+    planned = {
+      distanceKm: body.plan.totals.distanceKm,
+      stops: body.plan.stops.map((s: PlannedStop) => ({ chainageKm: s.chainageKm, legKm: s.legKm })),
+    };
     // Mark the first stop's charger as the one the plan selected.
     const first = body.plan.stops[0];
     first.selectedCharger = { chargerId: first.station.chargers[0].chargerId, name: first.station.chargers[0].name, kw: 60 };
@@ -34,18 +42,40 @@ async function planTwoStops(page: Page): Promise<void> {
   }
   await page.locator('.planner-go').click();
   await expect(page.locator('.stop-card')).toHaveCount(2);
+  if (!planned) throw new Error('plan response was not captured');
+  return planned;
+}
+
+/** The kilometre figure the UI shows in a piece of text. */
+async function shownKm(locator: import('@playwright/test').Locator): Promise<number> {
+  const text = await locator.innerText();
+  const match = text.match(/(\d+(?:\.\d+)?) km/);
+  if (!match) throw new Error(`no km figure in: ${text}`);
+  return Number(match[1]);
 }
 
 test('stop cards show leg distances, a final leg and the charger list', async ({ page }) => {
-  await planTwoStops(page);
+  const plan = await planTwoStops(page);
   const legs = page.locator('.stop-card [data-stop-leg]');
-  await expect(legs.nth(0)).toHaveText(/^198 km from Delhi/);
-  await expect(legs.nth(1)).toHaveText(/^207 km from Statiq Highway Plaza/);
+  await expect(legs.nth(0)).toHaveText(/^[\d.]+ km from Delhi/);
+  await expect(legs.nth(1)).toHaveText(/^[\d.]+ km from Statiq Highway Plaza/);
   const connectors = page.locator('.plan-results .leg-connector');
   await expect(connectors).toHaveCount(2);
-  await expect(connectors.nth(0)).toContainText('207 km to Tata Power Charge Zone');
-  // 415.2 - 405 + 1.1 = 11.3 km, same math as the journey briefing
-  await expect(connectors.nth(1)).toContainText('Final leg · 11.3 km to Jaipur');
+  await expect(connectors.nth(0)).toContainText('to Tata Power Charge Zone');
+  await expect(connectors.nth(1)).toContainText('Final leg');
+  await expect(connectors.nth(1)).toContainText('to Jaipur');
+  // The legs are the route, split at the stops: they must add up to the plan's
+  // own distance, whatever that distance is.
+  const firstLeg = await shownKm(legs.nth(0));
+  const secondLeg = await shownKm(legs.nth(1));
+  const finalLeg = await shownKm(connectors.nth(1));
+  // Each leg is the distance the plan reports for it, within display rounding.
+  const near = (shown: number, expected: number): void => {
+    expect(Math.abs(shown - expected), `shown ${shown} km vs plan ${expected} km`).toBeLessThanOrEqual(1.1);
+  };
+  near(firstLeg, plan.stops[0]!.chainageKm);
+  near(secondLeg, plan.stops[1]!.chainageKm - plan.stops[0]!.chainageKm);
+  near(finalLeg, plan.distanceKm - plan.stops[1]!.chainageKm);
   const firstList = page.locator('.stop-card').first().locator('.charger-list .charger-row');
   await expect(firstList).toHaveCount(1);
   await expect(firstList.first()).toHaveClass(/is-selected/);

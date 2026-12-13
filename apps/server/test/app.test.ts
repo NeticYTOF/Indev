@@ -246,9 +246,15 @@ describe('browser origin and mutation boundary', () => {
   const planBody = JSON.stringify({ origin: ORIGIN, destination: DEST });
   const planHeaders = { 'Content-Type': 'application/json' };
 
+  // The run counter must report exactly what the plan says it saw. The mock
+  // plan derives that number from the route distance now, so the assertion
+  // compares the two rather than pinning a literal.
   async function counterAfter(res: Response, app: ReturnType<typeof createApp>): Promise<number | null> {
     expect(res.status).toBe(200);
+    const { plan } = await res.json() as { plan: { stationsSeen: number } };
+    expect(plan.stationsSeen).toBeGreaterThan(0);
     const health = await (await app.request('/api/health')).json() as { chargersSeen: number | null };
+    expect(health.chargersSeen).toBe(plan.stationsSeen);
     return health.chargersSeen;
   }
 
@@ -259,7 +265,7 @@ describe('browser origin and mutation boundary', () => {
       headers: { ...planHeaders, origin: 'http://localhost:5174', 'sec-fetch-site': 'same-origin' },
       body: planBody,
     });
-    expect(await counterAfter(res, app)).toBe(48);
+    expect(await counterAfter(res, app)).toBeGreaterThan(0);
   });
 
   it('direct browser backend JSON: same-site origin is denied before a run', async () => {
@@ -306,7 +312,7 @@ describe('browser origin and mutation boundary', () => {
   it('direct Node JSON without Origin keeps the nonbrowser client contract', async () => {
     const app = createApp(await makeDeps({ mock: true, createStatiq: () => { throw new Error('live call in mock mode!'); } }));
     const res = await app.request('/api/plan', { method: 'POST', headers: planHeaders, body: planBody });
-    expect(await counterAfter(res, app)).toBe(48);
+    expect(await counterAfter(res, app)).toBeGreaterThan(0);
   });
 
   it('untrusted browser origin cannot save or delete trips', async () => {
@@ -383,7 +389,7 @@ describe('browser origin and mutation boundary', () => {
 
     const planApp = createApp(await makeDeps({ mock: true, createStatiq: () => { throw new Error('live call in mock mode!'); } }));
     const planned = await planApp.request('/api/plan', { method: 'POST', headers: planHeaders, body: planBody });
-    expect(await counterAfter(planned, planApp)).toBe(48);
+    expect(await counterAfter(planned, planApp)).toBeGreaterThan(0);
   });
 
 });
@@ -1031,6 +1037,39 @@ describe('mock mode (synthetic data for UI work)', () => {
     // no fabricated real-domain URLs on synthetic stations
     expect(body.station.stationUrl).toBeNull();
     expect(body.station.navUrl).toBeNull();
+  });
+
+  it('derives the mock distance and stop count from the endpoints it was given', async () => {
+    const app = createApp(await makeDeps({ mock: true }));
+    const plan = async (origin: unknown, destination: unknown) => {
+      const res = await app.request('/api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origin, destination }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as {
+        plan: { routeDistanceKm: number; stops: unknown[]; totals: { distanceKm: number }; warnings: string[] };
+      }).plan;
+    };
+
+    const delhiJaipur = await plan(ORIGIN, DEST);
+    const mumbaiPune = await plan(
+      { label: 'Mumbai, Maharashtra, India', lat: 19.076, lon: 72.8777 },
+      { label: 'Pune, Maharashtra, India', lat: 18.5204, lon: 73.8567 },
+    );
+
+    // Two different city pairs must not answer the same journey.
+    expect(delhiJaipur.routeDistanceKm).toBeGreaterThan(mumbaiPune.routeDistanceKm);
+    expect(delhiJaipur.totals.distanceKm).toBe(delhiJaipur.routeDistanceKm);
+    expect(delhiJaipur.stops.length).not.toBe(mumbaiPune.stops.length);
+    expect(delhiJaipur.warnings).toEqual([]);
+
+    // Endpoints that cannot give a distance fall back to the fixed demo route
+    // and say so, rather than inventing a number.
+    const sameSpot = await plan(ORIGIN, { label: ORIGIN.label, lat: ORIGIN.lat + 0.0002, lon: ORIGIN.lon });
+    expect(sameSpot.routeDistanceKm).toBe(415.2);
+    expect(sameSpot.warnings.join(' ')).toContain('could not be derived');
   });
 });
 
