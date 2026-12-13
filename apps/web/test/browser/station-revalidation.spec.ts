@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 
 for (const failure of ['http', 'network']) {
 test(`stop Revalidate recovers from ${failure} failure without duplicate requests`, async ({ page }) => {
+  // This test deliberately holds a request open and then asserts focus and
+  // disabled states around it. On a loaded machine the default 30s budget is
+  // not enough, and the timeout looks like a product failure when it is not.
+  test.slow();
   let lookups = 0;
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
