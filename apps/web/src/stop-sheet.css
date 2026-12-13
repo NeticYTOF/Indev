@@ -174,7 +174,7 @@
 .ss-leg-node::before { right: 100%; margin-right: 5px; }
 .ss-leg-node::after { left: 100%; margin-left: 5px; }
 @keyframes ss-dash { to { background-position: 18px 0; } }
-.ss-detour { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; color: var(--ink-4); text-align: center; }
+.ss-detour { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; color: var(--ink-3); text-align: center; }
 
 /* ---------- battery in → out ---------- */
 .ss-soc-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
@@ -218,7 +218,7 @@
 .ss-station .ss-facts { margin-top: 0; }
 .ss-facts > div { min-width: 0; }
 .ss-facts .ss-wide { grid-column: 1 / -1; }
-.ss-facts dt { font-size: 11px; color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.08em; }
+.ss-facts dt { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.08em; }
 .ss-facts dd { margin: 2px 0 0; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ss-amenities { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
 
