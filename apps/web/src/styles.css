@@ -383,6 +383,15 @@ body.comparing-trips .maplibregl-control-container {
   visibility: hidden;
 }
 
+@media (max-width: 720px) {
+  /* On a phone the stop sheet covers the map's bottom-left controls, so they
+     must not keep three invisible places in the tab order. The map above the
+     sheet stays usable, so only the covered controls are taken out. */
+  html.stop-sheet-open .maplibregl-control-container {
+    visibility: hidden;
+  }
+}
+
 /* ============================================================
    Top cluster
    ============================================================ */
