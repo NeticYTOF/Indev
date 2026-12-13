@@ -1,4 +1,4 @@
-
+﻿
 import { expect, test } from '@playwright/test';
 
 /**
@@ -45,3 +45,83 @@ for (const width of [768, 900, 1280]) {
     }
   });
 }
+
+
+/**
+ * The compare workspace covers the map. While it is open the map must leave the
+ * tab order, or keyboard users land on three zoom controls and a canvas they
+ * cannot see, and it must come back when they leave.
+ */
+function trip(id: string, name: string) {
+  return { id, name, createdAt: '2026-01-03T00:00:00Z',
+    origin: { label: 'Delhi', lat: 28.6, lon: 77.2 }, destination: { label: 'Jaipur', lat: 26.9, lon: 75.8 },
+    routeDistanceKm: 280, geometry: [[28.6, 77.2], [26.9, 75.8]], vehicle: { label: 'Fixture EV' },
+    totals: { totalTimeMin: 210, chargeTimeMin: 20, finalSocPct: 25, distanceKm: 280 }, stations: [] };
+}
+
+test('compare mode takes the covered map out of the tab order', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.route(/^https?:\/\//, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
+    else await route.abort();
+  });
+  await page.route('**/api/trips', (route) => route.fulfill({ json: { trips: [trip('a', 'Delhi to Jaipur'), trip('b', 'Pune to Goa')] } }));
+  await page.goto('/');
+  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(800);
+
+  const controlsVisibility = () => page.evaluate(() => {
+    const container = document.querySelector('.maplibregl-control-container') as HTMLElement;
+    return getComputedStyle(container).visibility;
+  });
+  expect(await controlsVisibility()).toBe('visible');
+
+  await page.locator('#trips-button').click();
+  await page.waitForTimeout(400);
+  const toggles = page.locator('.trip-row [data-compare-toggle]');
+  await toggles.nth(0).click();
+  await toggles.nth(1).click();
+  await page.locator('[data-compare-selected]').click();
+  await page.locator('[data-trip-compare]').waitFor();
+  await page.waitForTimeout(600);
+
+  const inCompare = await page.evaluate(() => {
+    const map = document.getElementById('map') as (HTMLElement & { inert: boolean }) | null;
+    return { inert: map?.inert === true, controls: getComputedStyle(document.querySelector('.maplibregl-control-container') as HTMLElement).visibility };
+  });
+  expect(inCompare.inert, 'map is inert while comparing').toBe(true);
+  expect(inCompare.controls).toBe('hidden');
+
+  // nothing covered may take focus while the compare workspace is open
+  await page.locator('[data-trip-compare] button').first().focus();
+  for (let i = 0; i < 4; i += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const covered = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return false;
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) return false;
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null;
+      return !(top === el || el.contains(top));
+    });
+    expect(covered, 'focus must not land on something the compare view covers').toBe(false);
+  }
+
+  await page.locator('[data-compare-back]').click();
+  await page.waitForTimeout(600);
+  const after = await page.evaluate(() => {
+    const map = document.getElementById('map') as (HTMLElement & { inert: boolean }) | null;
+    const zoom = document.querySelector('button[aria-label="Zoom in"]') as HTMLElement | null;
+    const box = zoom?.getBoundingClientRect();
+    const top = box ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null : null;
+    return {
+      inert: map?.inert === true,
+      controls: getComputedStyle(document.querySelector('.maplibregl-control-container') as HTMLElement).visibility,
+      zoomReachable: zoom ? top === zoom || zoom.contains(top) : false,
+    };
+  });
+  expect(after.inert, 'map is usable again after leaving compare').toBe(false);
+  expect(after.controls).toBe('visible');
+  expect(after.zoomReachable, 'zoom control is clickable again').toBe(true);
+});

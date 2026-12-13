@@ -377,6 +377,11 @@ html.boot-on .boot {
     left: 0 !important;
   }
 }
+/* While the compare workspace is open it covers the map, so the controls
+   must not keep three invisible places in the tab order at any width. */
+body.comparing-trips .maplibregl-control-container {
+  visibility: hidden;
+}
 
 /* ============================================================
    Top cluster
