@@ -222,8 +222,20 @@ test('the saved-trips drawer takes the controls it covers out of the tab order',
   expect(restored.visibility).toBe('visible');
   expect(restored.reachable).toBe(true);
 
+  // mid: the drawer is 392px from the right edge, so at 880px it still reaches
+  // the control column (which ends at 486px) even though the window is wide.
+  await page.setViewportSize({ width: 880, height: 900 });
+  await page.reload();
+  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(700);
+  await page.locator('#trips-button').click();
+  await page.waitForTimeout(600);
+  const mid = await controlState();
+  expect(mid.visibility, 'covered by the open drawer at 880px').toBe('hidden');
+  expect(mid.reachable).toBe(false);
+
   // wide: the drawer sits clear of them, so nothing changes
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
   await page.reload();
   await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(700);
