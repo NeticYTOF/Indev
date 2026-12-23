@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { changeTrip, openExtras, expect, test } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const SAVED_ORIGIN = { label: 'Delhi — saved exact', lat: 28.6139, lon: 77.209 };
@@ -145,16 +145,13 @@ test('editing from the drawer copies facts only, with mobile focus and no reques
 
   await expect(page.locator('.saved-route-review')).toContainText('Editing saved route');
   await expect(page.locator('.saved-route-review')).toContainText('Start charge, charging reserve and other plan options were not stored');
-  await expect(page.locator('.saved-route-review')).toContainText('default catalog entry');
-  await expect(page.locator('.saved-route-review')).toContainText('Saved Harrier — label must survive fallback');
+  await expect(page.locator('.saved-route-review')).not.toContainText('custom inputs');
   await expect(page.getByRole('combobox', { name: 'From', exact: true })).toHaveValue(SAVED_ORIGIN.label);
   await expect(page.getByRole('combobox', { name: 'To', exact: true })).toHaveValue(SAVED_DESTINATION.label);
-  await expect(page.locator('select[data-vehicle]')).toHaveValue('custom');
-  await expect(page.locator('input[data-custom-kwh]')).toHaveValue('75');
+  await expect(page.locator('select[data-vehicle]')).toHaveValue('default');
   await expect(page.locator('input[data-real-world]')).toHaveValue('300');
   await expect(page.locator('.plan-results')).toHaveCount(0);
-  await expect(page.locator('#planner-panel')).toHaveClass(/open/);
-  await expect(page.locator('#sheet-open')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#trips-drawer')).toBeHidden();
   await expect(page.getByRole('combobox', { name: 'From', exact: true })).toBeFocused();
   expect(counters).toEqual({ geocode: 0, plan: 0, ai: 0, station: 0, save: 0 });
   await page.screenshot({ path: info.outputPath('saved-route-edit-mobile.png') });
@@ -167,7 +164,7 @@ test('editing from the saved summary uses the same manual-only flow', async ({ p
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.locator('[data-journey-briefing]')).toBeVisible();
 
-  await page.locator('.saved-briefing-actions [data-edit-saved]').click();
+  await page.locator('.plan-results [data-edit-saved]').click();
   await expect(page.locator('.saved-route-review')).toContainText('Editing saved route');
   await expect(page.getByRole('combobox', { name: 'From', exact: true })).toHaveValue(SAVED_ORIGIN.label);
   await expect(page.getByRole('combobox', { name: 'To', exact: true })).toHaveValue(SAVED_DESTINATION.label);
@@ -189,7 +186,7 @@ test('manual replan waits for deferred catalog and preserves saved coordinates',
   expect(counters.plan).toBe(0);
   expect(counters.ai).toBe(0);
   releaseVehicles();
-  await expect(page.locator('input[data-custom-kwh]')).toHaveValue('75');
+  await expect(page.locator('input[data-real-world]')).toHaveValue('300');
   await expect(page.locator('input[data-real-world]')).toHaveValue('300');
   await page.getByRole('button', { name: 'Decrease charge', exact: true }).click();
   await page.getByRole('button', { name: 'Plan route', exact: true }).click();
@@ -200,7 +197,7 @@ test('manual replan waits for deferred catalog and preserves saved coordinates',
     origin: SAVED_ORIGIN,
     destination: SAVED_DESTINATION,
     startSocPct: 95,
-    vehicle: { custom: { batteryKwh: 75, realWorldRangeKm: 300 } },
+    vehicle: { realWorldRangeKm: 300 },
   });
   expect(counters.save).toBe(0);
   await page.screenshot({ path: info.outputPath('saved-route-manual-replan.png') });
@@ -214,12 +211,14 @@ test('AI replan is refused while a deferred saved catalog is still loading', asy
   await page.locator('#trips-button').click();
   await page.getByRole('button', { name: 'Edit route', exact: true }).click();
 
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.error-box')).toContainText('Waiting for the saved vehicle selection');
   expect(counters.ai).toBe(0);
   expect(counters.plan).toBe(0);
   releaseVehicles();
-  await expect(page.locator('input[data-custom-kwh]')).toHaveValue('75');
+  await expect(page.locator('input[data-real-world]')).toHaveValue('300');
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible();
   expect(counters.ai).toBe(1);
@@ -311,7 +310,7 @@ test('a pending pre-edit geocode response cannot replace saved coordinates', asy
   await expect(page.getByRole('combobox', { name: 'From', exact: true })).toHaveValue(SAVED_ORIGIN.label);
   await expect(page.getByRole('combobox', { name: 'To', exact: true })).toHaveValue(SAVED_DESTINATION.label);
   await expect(page.locator('.suggestions:not(.hidden) .suggestion-item')).toHaveCount(0);
-  await expect(page.locator('input[data-custom-kwh]')).toHaveValue('75');
+  await expect(page.locator('input[data-real-world]')).toHaveValue('300');
   expect(counters.plan).toBe(0);
   expect(counters.ai).toBe(0);
   expect(counters.save).toBe(0);
@@ -339,6 +338,8 @@ test('editing is refused while a plan is in flight', async ({ page }) => {
   expect(counters.plan).toBe(1);
   releasePlan();
   await expect(page.locator('.plan-results')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await changeTrip(page);
   await expect(page.getByRole('combobox', { name: 'From', exact: true })).toHaveValue(SAVED_ORIGIN.label);
 });
 
@@ -348,6 +349,7 @@ test('AI replan after editing is manual and uses the saved exact coordinates', a
   await page.locator('#trips-button').click();
   await page.getByRole('button', { name: 'Edit route', exact: true }).click();
 
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible();
   expect(counters.ai).toBe(1);

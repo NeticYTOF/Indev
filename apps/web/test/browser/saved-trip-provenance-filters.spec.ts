@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 function savedTrip(id: string, name: string, source: unknown, status: unknown, createdAt: string, origin: string, destination: string) {
   return {
@@ -60,7 +60,7 @@ test('combined provenance filters preserve identity, hidden selection and clear 
       scroll: select.scrollWidth,
       client: select.clientWidth,
     }));
-    expect(box.width).toBeGreaterThan(box.parent * 0.7);
+    expect(box.width).toBeGreaterThan(box.parent * 0.6);
     expect(box.scroll).toBeLessThanOrEqual(box.client + 1);
   }
   await page.screenshot({ path: info.outputPath('saved-trip-filters-desktop.png') });

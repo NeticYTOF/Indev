@@ -386,31 +386,31 @@ export function renderTripComparisonMarkup(comparison: TripComparison): string {
     `</section>`;
 }
 
-/** Standalone, saveable and printable comparison; flat black/orange only. */
+/** Standalone, saveable and printable comparison, in the site's green plate colours. */
 export function buildTripComparisonHtml(comparison: TripComparison): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>IndEV saved trip comparison</title><style>` +
-    `*{box-sizing:border-box}body{font-family:Inter,system-ui,sans-serif;background:#050506;color:#F4F2EE;margin:0;padding:24px;overflow-x:hidden}` +
+    `*{box-sizing:border-box}body{font-family:'Familjen Grotesk',system-ui,sans-serif;background:#FFF3D9;color:#4A2418;margin:0;padding:24px;overflow-x:hidden}` +
     `.compare-workspace{max-width:1400px;margin:auto}` +
-    `.compare-toolbar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #34322E;padding-bottom:12px}` +
-    `.compare-toolbar h2,.compare-card h3,.compare-difference h3{color:#F4F2EE;margin:0 0 6px}` +
+    `.compare-toolbar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #E9C48A;padding-bottom:12px}` +
+    `.compare-toolbar h2,.compare-card h3,.compare-difference h3{color:#4A2418;margin:0 0 6px}` +
     `.compare-toolbar-actions,.compare-card-actions{display:flex;flex-wrap:wrap;gap:8px}button{display:none}` +
-    `.hint{color:#B8B4AD;font-size:12px}.compare-badges{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}` +
-    `.status-pill{padding:3px 7px;border:1px solid #F4B951;color:#F4B951;font-size:11px}` +
-    `.status-pill-synthetic{border-color:#E99455;color:#E99455}.status-pill-soft,.status-pill-warn{border-color:#34322E;color:#B8B4AD}` +
-    `.compare-context{border:1px solid #34322E;padding:10px 12px;margin:14px 0}` +
-    `.compare-notes{color:#F4B951;font-size:12px;margin:6px 0 0;padding-left:18px}` +
+    `.hint{color:#7A4F3A;font-size:12px}.compare-badges{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}` +
+    `.status-pill{padding:3px 7px;border:1px solid #7A4300;color:#7A4300;font-size:11px}` +
+    `.status-pill-synthetic{border-color:#7A4300;color:#7A4300}.status-pill-soft,.status-pill-warn{border-color:#E9C48A;color:#7A4F3A}` +
+    `.compare-context{border:1px solid #E9C48A;padding:10px 12px;margin:14px 0}` +
+    `.compare-notes{color:#7A4300;font-size:12px;margin:6px 0 0;padding-left:18px}` +
     `.compare-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}` +
-    `.compare-card,.compare-difference{border:1px solid #34322E;background:#0E0E10;padding:14px;min-width:0}` +
-    `.compare-card-head{display:flex;gap:10px;align-items:flex-start}.compare-slot{color:#D87932;font-size:24px;font-weight:700}` +
-    `.compare-endpoints{color:#B8B4AD;font-size:12px;margin:0;overflow-wrap:anywhere}` +
-    `.compare-facts{display:grid;gap:6px;margin:8px 0 16px}.compare-facts div{display:grid;grid-template-columns:minmax(90px,40%) 1fr;gap:8px;border-bottom:1px solid #34322E;padding-bottom:5px}` +
-    `.compare-facts dt{color:#B8B4AD;font-size:12px}.compare-facts dd{margin:0;overflow-wrap:anywhere}` +
-    `.compare-stops{list-style:none;padding:0;margin:8px 0}.compare-stop{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #34322E;min-width:0}` +
-    `.compare-stop-order{color:#D87932;font-weight:700}.compare-stop-main{display:grid;gap:3px;min-width:0}.compare-stop-facts{color:#B8B4AD;font-size:12px;overflow-wrap:anywhere}` +
-    `.compare-table{width:100%;border-collapse:collapse;font-size:12px}.compare-table caption{text-align:left;color:#B8B4AD;padding-bottom:8px}` +
-    `.compare-table th,.compare-table td{border:1px solid #34322E;padding:7px;text-align:left;vertical-align:top}.compare-delta{color:#D87932;white-space:nowrap}` +
+    `.compare-card,.compare-difference{border:1px solid #E9C48A;background:#FFFFFF;padding:14px;min-width:0}` +
+    `.compare-card-head{display:flex;gap:10px;align-items:flex-start}.compare-slot{color:#17794F;font-size:24px;font-weight:700}` +
+    `.compare-endpoints{color:#7A4F3A;font-size:12px;margin:0;overflow-wrap:anywhere}` +
+    `.compare-facts{display:grid;gap:6px;margin:8px 0 16px}.compare-facts div{display:grid;grid-template-columns:minmax(90px,40%) 1fr;gap:8px;border-bottom:1px solid #E9C48A;padding-bottom:5px}` +
+    `.compare-facts dt{color:#7A4F3A;font-size:12px}.compare-facts dd{margin:0;overflow-wrap:anywhere}` +
+    `.compare-stops{list-style:none;padding:0;margin:8px 0}.compare-stop{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #E9C48A;min-width:0}` +
+    `.compare-stop-order{color:#17794F;font-weight:700}.compare-stop-main{display:grid;gap:3px;min-width:0}.compare-stop-facts{color:#7A4F3A;font-size:12px;overflow-wrap:anywhere}` +
+    `.compare-table{width:100%;border-collapse:collapse;font-size:12px}.compare-table caption{text-align:left;color:#7A4F3A;padding-bottom:8px}` +
+    `.compare-table th,.compare-table td{border:1px solid #E9C48A;padding:7px;text-align:left;vertical-align:top}.compare-delta{color:#17794F;white-space:nowrap}` +
     `@media (max-width:900px){.compare-grid{grid-template-columns:1fr}}` +
     `@media print{body{background:#fff;color:#111;padding:0}.compare-card,.compare-difference,.compare-context{border-color:#888;background:#fff}.hint,.compare-facts dt,.compare-stop-facts{color:#444}` +
     `.status-pill,.compare-delta{color:#111;border-color:#888}.compare-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}` +

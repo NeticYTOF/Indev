@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 for (const width of [390, 1280]) {
-  test(`health, milestone and route suggestions stay quiet and usable at ${width}px`, async ({ page }) => {
+  test(`route suggestions stay quiet and usable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('**/api/health', async route => {
@@ -15,12 +15,8 @@ for (const width of [390, 1280]) {
       await route.fulfill({ json: { hits: [{ name, label: name, lat: end ? 26.91 : 28.61, lon: end ? 75.79 : 77.2 }] } });
     });
     await page.goto('/');
-    // Live charger data carries no badge at all: the pill stays empty and
-    // hidden, and the brand mark does not animate under reduced motion.
-    const status = page.locator('#health-badge');
-    await expect(status).toBeHidden();
-    await expect(status).toHaveText('');
-    await expect(page.locator('.planner-head .brand-mark')).toHaveCSS('animation-name', 'none');
+    // Live charger data carries no mock label anywhere before a plan.
+    await expect(page.locator('body')).not.toContainText(/mock/i);
     const from = page.getByRole('combobox', { name: 'From', exact: true });
     const to = page.getByRole('combobox', { name: 'To', exact: true });
     await expect(from).toBeVisible();

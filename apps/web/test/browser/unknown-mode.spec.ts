@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 for (const health of ['pending', 'failed']) {
   test(`planning does not claim live provenance while health is ${health}`, async ({ page }) => {
@@ -25,7 +25,7 @@ for (const health of ['pending', 'failed']) {
     }
     await page.locator('.planner-go').click();
     try {
-      await expect(page.locator('.planner-go')).toHaveText('Planning route…');
+      await expect(page.locator('.go-label')).toHaveText('Planning route…');
       await expect(page.locator('.plan-busy')).toBeHidden();
       await page.screenshot({ path: test.info().outputPath('unknown-mode.png') });
     } finally { releaseHealth(); releasePlan(); }

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /** No control inside the planner may be clipped by the panel at phone width. */
 test('every planner control fits inside the panel on a phone', async ({ page }) => {
@@ -22,6 +22,7 @@ test('every planner control fits inside the panel on a phone', async ({ page }) 
     for (const el of Array.from(panel.querySelectorAll('a, button, select, input, textarea'))) {
       const box = (el as HTMLElement).getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
+      if (el.closest('.book-tabs')) continue; // a row that scrolls sideways
       if (box.right > bounds.right + 1 || box.left < bounds.left - 1) {
         out.push(`${el.tagName} "${(el.textContent ?? '').trim().slice(0, 40)}" right=${Math.round(box.right)} panelRight=${Math.round(bounds.right)}`);
       }

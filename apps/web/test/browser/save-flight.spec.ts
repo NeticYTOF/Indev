@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 for (const failure of ['http', 'network']) {
 test(`save ${failure} failure restores keyboard retry focus and blocks in-flight duplicates`, async ({ page }) => {
@@ -41,7 +41,7 @@ test(`save ${failure} failure restores keyboard retry focus and blocks in-flight
   await expect(button).toBeFocused();
   await button.press('Enter');
   await expect.poll(() => saves).toBe(2);
-  await expect(button).toHaveText('Saved to your trips');
+  await expect(button).toHaveText('saved!');
   await expect(button).toBeDisabled();
 });
 }

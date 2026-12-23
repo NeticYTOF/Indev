@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 // Local fixture: no real /api/plan call, so sharded workers cannot share
 // fixture DB state or contend for the server's single run slot.
@@ -41,10 +41,10 @@ for (const [label, body] of [
     const before = await facts();
     const save = page.locator('[data-save]');
     await save.click();
-    await expect(save).toHaveText('Save status unknown');
+    await expect(save).toHaveText('saved?');
     await expect(save).toBeDisabled();
     expect(await save.getAttribute('data-saved-trip-id')).toBeNull();
-    await expect(page.getByText('Saved to your trips')).toHaveCount(0);
+    await expect(page.getByText('saved!')).toHaveCount(0);
     await expect(page.locator('#toast-root')).not.toContainText('Trip saved.');
     await expect(page.locator('[data-storage-warning]')).toHaveText('Save could not be confirmed. Check saved trips before trying again.');
     await expect(page.getByRole('button', { name: 'Check saved trips', exact: true })).toBeVisible();
@@ -70,7 +70,7 @@ for (const key of ['Enter', 'Space']) {
   await expect(page.locator('.plan-results')).toBeVisible();
   await expect.poll(async () => (await facts()).length).toBeGreaterThan(0);
   const before = await facts(), save = page.locator("[data-save]"), original = await save.innerText();
-  await save.click(); await expect(save).toHaveText("Save status unknown"); await expect(save).toBeDisabled(); expect(posts).toBe(1);
+  await save.click(); await expect(save).toHaveText("saved?"); await expect(save).toBeDisabled(); expect(posts).toBe(1);
   const banner = page.locator("[data-storage-warning]"); await expect(banner).toHaveText("Save could not be confirmed. Check saved trips before trying again.");
   const check = page.getByRole("button", { name: "Check saved trips", exact: true }), retry = page.getByRole("button", { name: "Enable save retry", exact: true });
   await expect(check).toBeVisible(); await expect(retry).toBeVisible(); expect(await facts()).toEqual(before);
@@ -79,7 +79,7 @@ for (const key of ['Enter', 'Space']) {
   await page.locator("#trips-drawer [data-close]").click(); await expect(page.locator("#trips-drawer")).toBeHidden(); await retry.focus(); await retry.press(key);
   await expect(banner).toHaveCount(0); await expect(check).toHaveCount(0); await expect(retry).toHaveCount(0);
   await expect(save).toBeEnabled(); await expect(save).toHaveText(original); await expect(save).toBeFocused(); expect(posts).toBe(1); expect(await facts()).toEqual(before);
-  await save.click(); await expect.poll(() => posts).toBe(2); await expect(save).toBeDisabled(); await expect(save).toHaveText("Saved to your trips");
+  await save.click(); await expect.poll(() => posts).toBe(2); await expect(save).toBeDisabled(); await expect(save).toHaveText("saved!");
   expect(await save.getAttribute("data-saved-trip-id")).toBe("valid-saved");
   await expect(banner).toHaveCount(1); await expect(banner).toContainText("Trip saved."); await expect(banner).toContainText(warning); expect(await facts()).toEqual(before);
   });

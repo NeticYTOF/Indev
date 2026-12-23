@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   test(`successful keyboard plan reveals route summary at ${viewport.width}px`, async ({ page }) => {
@@ -18,7 +18,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await expect(page.locator('.plan-results')).toBeVisible();
     await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => {}))));
     await page.screenshot({ path: test.info().outputPath('plan-success.png') });
-    const state = await page.locator('.plan-results .plan-route').evaluate((element) => {
+    const state = await page.locator('.plan-results .trip-sum').evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const panel = document.getElementById('planner-panel')!.getBoundingClientRect();
       return { readable: rect.top >= Math.max(0, panel.top) && rect.bottom <= Math.min(innerHeight, panel.bottom),
@@ -26,7 +26,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     });
     expect(state.readable).toBe(true);
     expect(state.focused).toBe(true);
-    await expect(page.locator('.plan-results .trip-strip')).toBeInViewport();
+    await expect(page.locator('.plan-results .trip-sum p')).toBeInViewport({ ratio: 1 });
   });
 }
 
@@ -50,6 +50,13 @@ test('success does not steal focus deliberately moved during a pending plan', as
   const field = page.getByRole('combobox', { name: 'From', exact: true });
   await field.focus();
   release();
-  await expect(page.locator('.plan-results')).toBeVisible();
+  // The finished trip waits behind a button instead of taking the field away.
+  const back = page.getByRole('button', { name: 'back to my trip', exact: true });
+  await expect(back).toBeVisible();
   await expect(field).toBeFocused();
+  await expect(page.locator('.plan-results')).toBeHidden();
+  await page.keyboard.press('Escape'); // the suggestions
+  await page.keyboard.press('Escape'); // the picker
+  await back.click();
+  await expect(page.locator('.plan-results')).toBeVisible();
 });

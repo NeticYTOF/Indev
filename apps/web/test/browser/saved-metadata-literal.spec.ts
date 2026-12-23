@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('new saves reject string ranges and legacy values stay literal when opened', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });

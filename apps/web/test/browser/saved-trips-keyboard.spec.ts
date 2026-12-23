@@ -1,5 +1,5 @@
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /**
  * The saved-trip drawer is a non-modal side panel. Keyboard users must be able
@@ -72,7 +72,7 @@ for (const width of [1280, 390]) {
     await page.keyboard.press('Escape');
     await expect(page.locator('#trips-drawer')).toBeHidden();
     const back = await focus();
-    expect(back.label.toLowerCase()).toContain('saved trips');
+    expect(back.label.toLowerCase()).toContain('my trips');
     expect(back.inDrawer).toBe(false);
   });
 }

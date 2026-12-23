@@ -2,7 +2,7 @@
  * Bring-your-own-key AI: the key is entered in the site, stored encrypted on
  * this device only, and sent only as a header on AI planning requests.
  */
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { emptyWorld, expect, openExtras, test, type Page, type Request } from './unfolded.js';
 
 const KEY = 'sk-device-browser-9f8e7d6c5b';
 const origin = { label: 'Delhi', lat: 28.6139, lon: 77.209 };
@@ -34,9 +34,7 @@ async function wired(page: Page, health: Record<string, unknown> = {}): Promise<
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
   await page.route('**/api/health', (route) => route.fulfill({
     json: { ok: true, mock: false, ai: false, aiByok: true, chargersSeen: 0,
       aiProviders: [
@@ -72,6 +70,7 @@ async function pickPlaces(page: Page) {
 }
 
 async function saveKey(page: Page) {
+  await openExtras(page);
   const settings = page.locator('[data-ai-settings]');
   if (!(await settings.evaluate((d) => (d as HTMLDetailsElement).open))) {
     await settings.locator('summary').click();
@@ -84,8 +83,8 @@ async function saveKey(page: Page) {
 test('AI planning without a key asks for one and sends nothing', async ({ page }) => {
   const started = await wired(page);
   await page.goto('/');
-  await expect(page.locator('.ai-box')).toBeVisible();
   await pickPlaces(page);
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.error-box')).toContainText('Add your AI API key in AI settings first');
   await expect(page.locator('#ai-key')).toBeFocused();
@@ -136,12 +135,14 @@ test('a saved key is encrypted at rest, survives reload, and is sent only as hea
 
   await page.reload();
   await expect(page.locator('[data-ai-key-status]')).toContainText('Key saved on this device');
+  await openExtras(page);
   await page.locator('[data-ai-settings] summary').click();
   await page.locator('#ai-provider').selectOption('groq');
   await page.locator('#ai-model').fill('llama-3.1-8b-instant');
   await page.locator('#ai-model').blur();
   await page.locator('#ai-request').fill('Prefer stops with cafes');
   await pickPlaces(page);
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible({ timeout: 15_000 });
   expect(started).toHaveLength(1);
@@ -163,6 +164,7 @@ test('rules-only runs never send the key; instructions persist; key can be remov
   await page.reload();
   await expect(page.locator('#ai-request')).toHaveValue('Avoid single-plug stations');
   await pickPlaces(page);
+  await openExtras(page);
   const thorough = page.locator('.planner-thorough');
   await expect(thorough).toBeVisible();
   await thorough.click();
@@ -170,6 +172,7 @@ test('rules-only runs never send the key; instructions persist; key can be remov
   expect(started[0]!.headers['x-indeev-ai-key']).toBeUndefined();
   await expect(page.locator('.plan-results')).toBeVisible({ timeout: 15_000 });
 
+  await openExtras(page);
   await page.locator('[data-ai-settings] summary').click();
   await page.getByRole('button', { name: 'Remove key' }).click();
   await expect(page.locator('[data-ai-key-status]')).toContainText('Key removed from this device');
@@ -182,6 +185,7 @@ test('with a server key, AI runs without a device key and sends no key header', 
   await page.goto('/');
   await expect(page.locator('[data-ai-key-pill]')).toHaveText('Server key');
   await pickPlaces(page);
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect.poll(() => started.length).toBe(1);
   expect(started[0]!.headers['x-indeev-ai-key']).toBeUndefined();

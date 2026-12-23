@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('station data stays literal and non-http station URLs render no link', async ({ page }) => {
   const literalDate = '<b data-fixture="last-used">not a calendar date</b>';

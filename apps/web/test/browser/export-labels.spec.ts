@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 import { pathToFileURL } from 'node:url';
 
 test('export keeps both long endpoints and vehicle provenance within its card', async ({ page }) => {

@@ -1,14 +1,17 @@
 /**
- * Planner compose card: route fields with a connected A→B motif, vehicle
- * selection (claimed vs user real-world range strictly separated), start
- * charge stepper, and the plan action with honest error states.
- * Night Drive markup; all validation logic unchanged.
+ * The start of a trip, as things by the road: two signs to fill, the car you
+ * bring, how full it is, and go. Claimed and real-world range stay strictly
+ * apart, and every failure says honestly what went wrong.
  */
 import * as maplibregl from 'maplibre-gl';
 import type { GeocodeHit, VehicleCatalogEntry } from '@indeev/core';
 import { api, ApiError, type PlanRequest, type AiPlanRequest, type PlanJobStart, type PlanJobStatus } from './api.js';
 import type { TripPlan } from '@indeev/core';
-import { clearTrip, drawTrip } from './map.js';
+import { clearTrip, drawTrip, setTripAside, showIndia } from './map.js';
+import { CITIES, CLASSICS, LAND, TOWN } from './pixel/art.js';
+import { currentCar } from './pixel/roadside.js';
+import { wireGarage, type Garage } from './garage.js';
+import { closePanel, togglePanel } from './panels.js';
 import { stationDirectionsUrl } from './safe-url.js';
 import { renderPlanPanel } from './plan-panel.js';
 import { toast } from './toast.js';
@@ -19,12 +22,22 @@ import { savedRouteDraftReady, type SavedRouteDraft } from './saved-route.js';
 import { renderVehiclePhoto } from './vehicle-photo.js';
 import type { DecisionConstraints } from './decision-explanation.js';
 import { aiSettingsMarkup, wireAiSettings } from './ai-settings.js';
+import { driveProfile } from './drive-profile.js';
 import { closeStopSheet, stopDetailsMapOptions, wireStopDetailButtons, type StopDetailsTrip } from './stop-details.js';
 
 export interface PlannerController {
   /** Copy a saved route into the composer for manual review; no network calls. */
   loadSavedRoute: (draft: SavedRouteDraft) => boolean;
+  /** Fill From, then To, from a tap on the map. Returns the field it filled. */
+  pickPlace: (place: PickedPlace, field?: FieldName) => FieldName;
+  /** What the two signs hold right now. */
+  places: () => { origin: PickedPlace | null; destination: PickedPlace | null };
+  /** Called whenever a sign changes. */
+  onPlaces: (listener: () => void) => void;
 }
+
+type FieldName = 'origin' | 'destination';
+export interface PickedPlace { label: string; lat: number; lon: number }
 
 interface PlaceInput {
   hit: GeocodeHit | null;
@@ -42,28 +55,6 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   section.className = 'planner';
   root.appendChild(section);
 
-  // Mobile sheet affordances: grab handle (decorative) + dismiss control.
-  // The visible sheet must NOT inherit aria-hidden: the handle alone is
-  // decorative; the dismiss button stays in the accessibility tree.
-  const sheetHeader = el(`
-    <div class="sheet-header">
-      <span class="sheet-handle" aria-hidden="true"></span>
-    </div>
-  `);
-  section.appendChild(sheetHeader);
-  const dismiss = el(`<button type="button" class="btn btn-ghost btn-compact sheet-dismiss" data-variant="outline" data-size="sm" aria-label="Hide trip planner">▾</button>`);
-  sheetHeader.appendChild(dismiss);
-  dismiss.addEventListener('click', () => {
-    root.classList.remove('open');
-    const fab = document.getElementById('sheet-open');
-    if (fab) {
-      fab.classList.remove('hidden');
-      fab.setAttribute('aria-expanded', 'false');
-      // Return focus to the control that owns the sheet state.
-      if (window.innerWidth <= 720) fab.focus();
-    }
-  });
-
   const origin: PlaceInput = { hit: null };
   const destination: PlaceInput = { hit: null };
 
@@ -73,29 +64,31 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const savedReview = el(`<div class="saved-route-review hidden" role="status" aria-live="polite"></div>`);
   section.insertBefore(savedReview, form);
 
-  // ---- brand header: the product identity lives in the card ----
-  const head = el(`
-    <div class="planner-head">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 26 34" aria-hidden="true"><path d="M13 0C5.8 0 0 5.8 0 13v18a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V13C26 5.8 20.2 0 13 0Z" fill="currentColor"/><path class="cap" d="M13 0C5.8 0 0 5.8 0 13h26C26 5.8 20.2 0 13 0Z"/><rect x="7" y="20" width="12" height="2.4" rx="1.2" fill="#000"/><rect x="9" y="25" width="8" height="2.4" rx="1.2" fill="#000"/></svg></span>
-      <span class="brand-name">IndEV</span>
-      <span class="brand-tag">EV routes across India</span>
-    </div>
-  `);
-  form.appendChild(head);
-
-  const intro = el(`<p class="planner-intro">Plan charging stops for your car and starting charge level.</p>`);
-  form.appendChild(intro);
-
-  const originField = makeSearchField('From', 'Delhi', 'origin', (hit) => {
+  const placeListeners: Array<() => void> = [];
+  const showHop = (): void => { placeListeners.forEach((fn) => fn()); speak(); };
+  const originField = makeSearchField('From', 'origin', (hit) => {
     origin.hit = hit;
+    showHop();
   });
-  const destField = makeSearchField('To', 'Jaipur', 'destination', (hit) => {
+  const destField = makeSearchField('To', 'destination', (hit) => {
     destination.hit = hit;
+    showHop();
   });
+
+  // Both ends at once, for the drives everyone does.
+  const classics = el('<div class="classics" role="group" aria-label="Classic drives"></div>');
+  for (const [from, to] of CLASSICS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${from.label} to ${to.label}`;
+    button.addEventListener('click', () => { originField.setSavedPlace(from); destField.setSavedPlace(to); originField.input.blur(); });
+    classics.appendChild(button);
+  }
+  originField.wrap.querySelector('.picker')?.appendChild(classics);
 
   const routeFields = el(`<div class="route-fields"></div>`);
   routeFields.append(originField.wrap);
-  const swap = el(`<button type="button" class="planner-swap" aria-label="Swap origin and destination">⇅</button>`) as HTMLButtonElement;
+  const swap = el(`<button type="button" class="planner-swap" aria-label="Swap origin and destination"><svg viewBox="0 0 9 9" aria-hidden="true"><path d="M2 0h1v1h1v1h4v1H4v1H3v1H2V4H1V3H0V2h1V1h1zM6 4h1v1h1v1h1v1H8v1H7v1H6V8H5V7H1V6h4V5h1z"/></svg></button>`) as HTMLButtonElement;
   routeFields.appendChild(swap);
   routeFields.appendChild(destField.wrap);
   form.appendChild(routeFields);
@@ -110,6 +103,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     destField.input.value = destination.hit?.label ?? '';
     originField.syncPicked(origin.hit != null);
     destField.syncPicked(destination.hit != null);
+    showHop();
   });
 
   const errorBox = el(`<div class="error-box hidden" role="alert"></div>`);
@@ -141,6 +135,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       }
       // Thorough search needs a live corridor; synthetic mode has nothing to check.
       thoroughButton.classList.toggle('hidden', h.mock);
+      extrasOpen.classList.toggle('hidden', h.mock && !h.ai && !h.aiByok);
     })
     .catch(() => {
       offline.classList.remove('hidden');
@@ -151,14 +146,18 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   for (const field of [originField, destField]) {
     field.input.addEventListener('picked', () => hideError(errorBox));
     field.input.addEventListener('input', () => hideError(errorBox));
+    field.input.addEventListener('focus', () => closePanel());
   }
 
   // vehicle selector
   const vehicleWrap = el(`<div class="field-row vehicle-row"></div>`);
   const vehicleRow = el(`<div class="vehicle"></div>`);
-  vehicleWrap.appendChild(vehicleRow);
+  // What the car has to say about the plan so far.
+  const say = el('<p class="say" aria-hidden="true"></p>');
+  vehicleWrap.append(say, vehicleRow);
   form.appendChild(vehicleWrap);
 
+  let garage: Garage | null = null;
   let catalog: VehicleCatalogEntry[] = [];
   let defaultVehicle = 'tata-harrier-ev-75';
   let catalogState: 'loading' | 'ready' | 'unavailable' = 'loading';
@@ -183,13 +182,14 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     const batteryMatchesCatalog = catalogMatch != null
       && catalogMatch.batteryKwh === draft.batteryKwh;
     const useCatalog = catalogMatch != null && batteryMatchesCatalog
-      && catalogMatch.id !== defaultVehicle && draft.realWorldRangeKm != null;
-    selector.value = useCatalog ? catalogMatch!.id : 'custom';
+      && (draft.realWorldRangeKm != null || catalogMatch.id === defaultVehicle);
+    selector.value = !useCatalog ? 'custom' : catalogMatch!.id === defaultVehicle ? 'default' : catalogMatch!.id;
     selector.dispatchEvent(new Event('change'));
+    queueMicrotask(() => { garage?.refresh(); closePanel(); });
 
     if (useCatalog) {
       const range = vehicleRow.querySelector<HTMLInputElement>('input[data-real-world]');
-      if (range) range.value = String(draft.realWorldRangeKm);
+      if (range && draft.realWorldRangeKm != null) range.value = String(draft.realWorldRangeKm);
       return;
     }
 
@@ -204,22 +204,23 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         ? 'The saved catalog ID is not in the current catalog.'
         : !batteryMatchesCatalog
           ? 'The saved battery does not match the current catalog entry.'
-          : 'The saved vehicle is the default catalog entry and needs its own range review.';
+          : 'The saved vehicle has no real-world range of its own.';
     addVehicleFallbackNote(draft, reason);
   };
   void api.vehicles().then((res) => {
     catalog = res.catalog;
     defaultVehicle = res.default;
     catalogState = 'ready';
-    buildVehicleSelect(vehicleRow, catalog, defaultVehicle);
+    garage = buildVehicleSelect(vehicleRow, catalog, defaultVehicle);
     const pending = pendingSavedVehicle;
     pendingSavedVehicle = null;
     if (pending) restoreVehicleDraft(pending);
   }).catch(() => {
     catalogState = 'unavailable';
-    buildVehicleSelect(vehicleRow, [], defaultVehicle);
+    garage = buildVehicleSelect(vehicleRow, [], defaultVehicle);
     const note = el('<p class="hint warn-hint">Vehicle catalog unavailable — only the custom vehicle inputs can be used.</p>');
-    vehicleRow.appendChild(note);
+    (vehicleRow.querySelector('.garage-facts') ?? vehicleRow).appendChild(note);
+    garage.open();
     const pending = pendingSavedVehicle;
     pendingSavedVehicle = null;
     if (pending) restoreVehicleDraft(pending);
@@ -229,11 +230,12 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   let startSoc = 100;
   const socRow = el(`
     <div class="field-row soc-row">
-      <label id="soc-label">Current charge</label>
+      <label id="soc-label" class="sr-only">Current charge</label>
       <div class="stepper" role="group" aria-labelledby="soc-label">
         <button type="button" class="stepper-btn" data-step="-5" aria-label="Decrease charge">−</button>
         <span class="stepper-value" aria-live="polite">100%</span>
-        <button type="button" class="stepper-btn" data-step="5" aria-label="Increase charge">＋</button>
+        <button type="button" class="stepper-btn" data-step="5" aria-label="Increase charge">+</button>
+        <small class="soc-mood" aria-hidden="true"></small>
       </div>
       <div class="soc-gauge" aria-hidden="true">${'<span class="soc-cell"></span>'.repeat(10)}</div>
     </div>
@@ -243,19 +245,15 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const socGauge = socRow.querySelector<HTMLElement>('.soc-gauge');
   const renderSoc = (): void => {
     socValue.textContent = `${startSoc}%`;
+    (socRow.querySelector('.soc-mood') as HTMLElement).textContent = startSoc < 25 ? 'yikes' : 'in the battery';
+    speak();
     // Ten battery cells: each is 10%, a trailing 5% lights half a cell.
     socGauge?.querySelectorAll<HTMLElement>('.soc-cell').forEach((cell, i) => {
       const level = startSoc - i * 10;
-      const wasOn = cell.classList.contains('on');
       cell.classList.toggle('on', level >= 10);
       cell.classList.toggle('half', level > 0 && level < 10);
-      if (!wasOn && level >= 10) {
-        cell.classList.remove('bump');
-        void cell.offsetWidth;
-        cell.classList.add('bump');
-      }
     });
-    if (socGauge) socGauge.dataset.tone = startSoc >= 45 ? 'high' : startSoc >= 20 ? 'mid' : 'low';
+    if (socGauge) socGauge.dataset.tone = startSoc > 50 ? 'high' : startSoc > 20 ? 'mid' : 'low';
     socRow.querySelectorAll<HTMLButtonElement>('.stepper-btn').forEach((b) => {
       const step = Number(b.dataset.step);
       b.disabled = step < 0 ? startSoc - SOC_STEP < MIN_SOC : startSoc + SOC_STEP > MAX_SOC;
@@ -277,7 +275,8 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   const planButton = el(`
     <button type="submit" class="btn btn-primary planner-go" data-size="lg">
       <span class="spinner hidden" aria-hidden="true"></span>
-      <span class="go-label">Plan route</span>
+      <span class="go-label sr-only">Plan route</span>
+      <span class="go-word" aria-hidden="true">go!</span>
     </button>
   `) as HTMLButtonElement;
   actions.appendChild(planButton);
@@ -287,11 +286,20 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     <button type="button" class="btn btn-ghost planner-thorough hidden" data-variant="outline" data-thorough-plan
       title="Check every charger on the corridor (slower, runs in the background)">Thorough search</button>
   `) as HTMLButtonElement;
-  actions.appendChild(thoroughButton);
+  // Slower or fancier ways to plan stay folded away until asked for.
+  const extrasOpen = el('<button type="button" class="extras-open hidden" aria-expanded="false" aria-controls="extras">more ways to plan</button>') as HTMLButtonElement;
+  const extras = el(`<div id="extras" class="paper extras" aria-label="More ways to plan">
+    <h2>more ways to plan</h2><button type="button" class="x" aria-label="Close more ways to plan">x</button></div>`);
+  extras.querySelector('.x')?.addEventListener('click', () => closePanel(true));
+  extrasOpen.addEventListener('click', () => togglePanel(extras, extrasOpen));
+  const thoroughBox = el('<div class="thorough-box"></div>');
+  thoroughBox.appendChild(thoroughButton);
+  extras.appendChild(thoroughBox);
+  actions.appendChild(extrasOpen);
   thoroughButton.addEventListener('click', () => {
     form.dispatchEvent(new CustomEvent('ai-plan', { detail: { engine: 'planner' } }));
   });
-  form.appendChild(actions);
+  form.append(actions, extras);
   const planLabel = planButton.querySelector('.go-label') as HTMLElement;
   const planSpinner = planButton.querySelector('.spinner') as HTMLElement;
 
@@ -300,6 +308,18 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     planLabel.textContent = label;
     planSpinner.classList.toggle('hidden', !loading);
   };
+  function speak(): void {
+    const short = (hit: GeocodeHit | null): string => hit?.label.split(',')[0]?.trim() ?? '';
+    say.textContent = form.getAttribute('aria-busy') === 'true' ? 'finding the road...'
+      : !origin.hit ? 'where are we starting?'
+        : !destination.hit ? `${short(origin.hit)}, nice. and going where?`
+          : startSoc < 25 ? 'maybe charge me first?' : 'ready when you are!';
+    form.querySelector('.planner-go')?.classList.toggle('is-waiting', !origin.hit || !destination.hit);
+  }
+  // A finished trip can be put aside to change it, and picked up again.
+  const backToTrip = el('<button type="button" class="b back-to-trip">back to my trip</button>');
+  backToTrip.addEventListener('click', () => { root.classList.remove('is-editing'); setTripAside(map, false); });
+  form.appendChild(backToTrip);
 
   // Honest live-mode progress: a REAL elapsed timer plus a truthful hint
   // about why a plan can take minutes. No fake progress, no invented
@@ -375,7 +395,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       <p class="hint">The AI picks from the same live candidates and every choice is validated against the configured leg ceiling and charge/reserve feasibility.</p>
     </div>
   `);
-  form.appendChild(aiBox);
+  extras.appendChild(aiBox);
   const aiSettings = wireAiSettings(aiBox);
   let aiServerKey = false;
   aiBox.querySelector('[data-ai-plan]')?.addEventListener('click', () => {
@@ -392,6 +412,17 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   // independent review).
   const gate = new SubmitGate();
   let planInFlight = false;
+  // The slower ways to plan fold away during a run, so their buttons may be
+  // out of sight by the time it ends: the button that opens them stands in.
+  const onScreen = (node: Element): boolean => node.checkVisibility({ visibilityProperty: true });
+  const focusLost = (): boolean => {
+    const at = document.activeElement;
+    return at == null || at === document.body || !onScreen(at);
+  };
+  const backTo = (button: HTMLElement | null | undefined): void => {
+    if (!button) return;
+    (onScreen(button) ? button : extrasOpen).focus({ preventScroll: true });
+  };
   const setActionsBusy = (busy: boolean): void => {
     planButton.disabled = busy;
     thoroughButton.disabled = busy;
@@ -400,6 +431,8 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   };
   const setFormBusy = (busy: boolean): void => {
     form.setAttribute('aria-busy', String(busy));
+    if (busy) closePanel();
+    speak();
   };
 
   // Job status is advisory evidence, never a route verdict. While the scan
@@ -468,7 +501,8 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     return `AI-selective mode: corridor discovery found ${p.candidatesPlanned} unique chargers. ${p.candidatesProcessed} were checked by tool request; remaining work is unknown until the model finishes.`;
   };
 
-  section.appendChild(errorBox);
+  form.appendChild(errorBox);
+  speak();
 
   const loadSavedRoute = (draft: SavedRouteDraft): boolean => {
     if (planInFlight) {
@@ -499,23 +533,25 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       list.appendChild(item);
     }
     const submitNote = el('<p>Plan or Plan with AI starts a new manual run. Start charge remains at the value shown below and must be reviewed.</p>');
-    savedReview.append(title, intro, list, submitNote);
+    const done = el('<button type="button" class="x" aria-label="Close the saved route notes">x</button>');
+    done.addEventListener('click', () => savedReview.classList.add('hidden'));
+    savedReview.append(title, done, intro, list, submitNote);
     savedReview.classList.remove('hidden');
     restoreVehicleDraft(draft.vehicle);
-    if (window.innerWidth <= 720) {
-      root.classList.add('open');
-      document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
-      document.getElementById('sheet-open')?.classList.add('hidden');
-    }
+    root.classList.remove('is-editing');
+    showIndia(map);
     const drawer = document.getElementById('trips-drawer');
-    if (window.innerWidth <= 720 && drawer && !drawer.classList.contains('hidden')) {
+    if (window.innerWidth <= 760 && drawer && !drawer.classList.contains('hidden')) {
       const input = originField.input;
       queueMicrotask(() => {
         if (input.isConnected && drawer.classList.contains('hidden')) {
+          input.dataset.quiet = '';
           input.focus({ preventScroll: true });
         }
       });
     } else {
+      // Focus lands on the sign, but the picker stays shut: the notes come first.
+      originField.input.dataset.quiet = '';
       originField.input.focus();
     }
     return true;
@@ -621,7 +657,10 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         const { plan, ai } = status.result as { plan: TripPlan; ai: { applied: boolean; notes?: string; reason?: string } };
         onPlanAvailable(plan, map, errorBox, { maxChargerKw });
         if (engine === 'planner' && searchMode === 'smart') {
-          toast('Route planned — every chosen stop was checked live.');
+          const stops = (plan as { stops?: unknown }).stops;
+          toast(Array.isArray(stops) && stops.length === 0
+            ? 'Route planned. You can make it without charging.'
+            : 'Route planned — every chosen stop was checked live.');
         } else if (engine === 'planner') {
           toast('Thorough search complete — every corridor charger was checked live.');
         } else if (ai.applied) {
@@ -650,7 +689,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         recheckButton.disabled = false;
         recancelButton.disabled = false;
         releaseUi();
-        if (document.activeElement === document.body) aiButton?.focus({ preventScroll: true });
+        if (focusLost()) backTo(aiButton);
       };
       const check = async (): Promise<void> => {
         if (pending) return;
@@ -800,8 +839,8 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
         planInFlight = false;
       }
       // Restore only focus actually lost by disabling the submit control.
-      if (document.activeElement === document.body) {
-        focusOnSettle?.focus({ preventScroll: true });
+      if (focusLost()) {
+        backTo(focusOnSettle);
       }
     }
   });
@@ -867,13 +906,28 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       // review).
       // Restore only focus actually lost by disabling the submit control.
       // Do not interrupt someone who moved to another field during the wait.
-      if (document.activeElement === document.body) {
-        focusOnSettle?.focus({ preventScroll: true });
+      if (focusLost()) {
+        backTo(focusOnSettle);
       }
     }
   });
 
-  return { loadSavedRoute };
+  const pickPlace: PlannerController['pickPlace'] = (place, field) => {
+    // An open sign takes the tap; otherwise fill From, then To.
+    const to = field ?? (originField.isOpen() ? 'origin' : destField.isOpen() ? 'destination' : origin.hit ? 'destination' : 'origin');
+    const [mine, other, mineField, otherField] = to === 'origin'
+      ? [origin, destination, originField, destField] : [destination, origin, destField, originField];
+    // The same place on both signs swaps them.
+    if (other.hit && other.hit.lat === place.lat && other.hit.lon === place.lon && mine.hit) otherField.setSavedPlace(mine.hit);
+    mineField.setSavedPlace(place);
+    return to;
+  };
+
+  return {
+    loadSavedRoute, pickPlace,
+    places: () => ({ origin: origin.hit, destination: destination.hit }),
+    onPlaces: (listener) => { placeListeners.push(listener); },
+  };
 }
 
 interface DrawablePlan {
@@ -882,6 +936,7 @@ interface DrawablePlan {
   destination: { lat: number; lon: number; label: string };
   stops: Array<{ lat: number; lon: number; label: string; brand: string }>;
   stopsKnown: boolean;
+  km: number | null;
 }
 
 function planRecord(value: unknown): Record<string, unknown> | null {
@@ -928,6 +983,7 @@ function drawablePlan(value: unknown): DrawablePlan | null {
     origin: { lat: originLat as number, lon: originLon as number, label: typeof origin.label === 'string' ? origin.label : 'Origin' },
     destination: { lat: destinationLat as number, lon: destinationLon as number, label: typeof destination.label === 'string' ? destination.label : 'Destination' },
     stops, stopsKnown,
+    km: typeof raw.routeDistanceKm === 'number' && Number.isFinite(raw.routeDistanceKm) ? raw.routeDistanceKm : null,
   };
 }
 
@@ -949,7 +1005,14 @@ export function onPlanAvailable(plan: TripPlan, map: maplibregl.Map, errorBox?: 
     cards: () => document.querySelector('#planner-panel .plan-results .stops'),
     cardSelector: '.stop-card',
   } : null;
-  if (drawable) drawTrip(map, drawable, detailsTrip ? stopDetailsMapOptions(map, detailsTrip) : {});
+  if (drawable) {
+    drawTrip(map, drawable, {
+      ...(detailsTrip ? stopDetailsMapOptions(map, detailsTrip) : {}),
+      drive: driveProfile(raw),
+      km: drawable.km,
+      car: currentCar(),
+    });
+  }
   else clearTrip(map);
   const panel = document.getElementById('planner-panel') as HTMLElement;
   panel.querySelector<HTMLElement>('.saved-route-review')?.classList.add('hidden');
@@ -958,27 +1021,22 @@ export function onPlanAvailable(plan: TripPlan, map: maplibregl.Map, errorBox?: 
     ...raw,
     warnings: drawable ? warnings : [...warnings, 'Map route unavailable — the route facts are shown, but drawing was refused because geometry or stop coordinates were missing or invalid.'],
   } as TripPlan;
+  // Someone already typing in a sign keeps it: the finished trip waits behind
+  // "back to my trip" instead of pulling the field away.
+  const typing = document.activeElement?.closest('.search-field') != null;
+  panel.classList.toggle('is-editing', typing);
   renderPlanPanel(panel, map, displayPlan, constraints);
   if (detailsTrip) wireStopDetailButtons(map, detailsTrip, '.stop-card [data-stop-details]');
+  if (typing) setTripAside(map, true);
   if (!drawable && errorBox) showError(errorBox, 'Map route unavailable — route facts are still shown; geometry or a stop coordinate was invalid.');
-  if (window.innerWidth <= 720) {
-    panel.classList.add('open');
-    // keep the FAB's expanded state true for assistive tech
-    document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
-    document.getElementById('sheet-open')?.classList.add('hidden');
-  }
   // A disabled submit can drop keyboard focus to body during the wait.
   // Reveal the completed summary in that case, but never take focus from
   // another field/control the user deliberately reached while waiting.
   const results = panel.querySelector<HTMLElement>('.plan-results');
   if (results) {
     results.setAttribute('tabindex', '-1');
-    // The plan panel is about five screens tall, so a finished plan used to
-    // complete entirely below the fold: you pressed Plan route and the screen
-    // looked unchanged. Always bring the result into view. Focus follows only
-    // when nothing else holds it, so a keyboard user who moved to another
-    // field while waiting is never yanked away.
-    results.scrollIntoView({ block: 'start' });
+    // Focus follows only when nothing else holds it, so a keyboard user who
+    // moved to another field while waiting is never yanked away.
     if (document.activeElement === document.body) results.focus({ preventScroll: true });
   }
 }
@@ -997,7 +1055,16 @@ type VehicleSelectionResult =
 function readVehicleSelection(vehicleRow: HTMLElement): VehicleSelectionResult {
   const select = vehicleRow.querySelector<HTMLSelectElement>('select[data-vehicle]');
   if (!select) return { kind: 'none' };
-  if (select.value === 'default') return { kind: 'none' };
+  if (select.value === 'default') {
+    // The one car with a working estimate behind it: your range is optional, never ignored.
+    const typed = vehicleRow.querySelector<HTMLInputElement>('input[data-real-world]');
+    if (!typed || (typed.value.trim() === '' && !typed.validity.badInput)) return { kind: 'none' };
+    const km = Number(typed.value);
+    if (!Number.isFinite(km) || km < 20 || km > 1500 || typed.validity.badInput) {
+      return { kind: 'invalid', reason: 'That real-world range does not look right. Enter 20 to 1500 km, or leave it empty.' };
+    }
+    return { kind: 'ok', vehicle: { realWorldRangeKm: km } };
+  }
 
   if (select.value === 'custom') {
     const kwh = Number(vehicleRow.querySelector<HTMLInputElement>('input[data-custom-kwh]')?.value);
@@ -1027,7 +1094,7 @@ function readVehicleSelection(vehicleRow: HTMLElement): VehicleSelectionResult {
   return { kind: 'ok', vehicle: { entryId: entry, realWorldRangeKm: rw } };
 }
 
-function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string): void {
+function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntry[], defaultId: string): Garage {
   vehicleRow.innerHTML = '';
 
   const label = el(`<label class="vehicle-label" for="vehicle-select">Vehicle</label>`);
@@ -1044,13 +1111,27 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
       <option value="custom">Custom vehicle…</option>
     </select>
   `) as unknown as HTMLSelectElement;
-  vehicleRow.append(label, select);
+  label.classList.add('sr-only');
+  const bay = el(`<div class="car-bay">
+    <button type="button" class="car-hit" aria-label="Open the garage" aria-expanded="false"></button>
+    <button type="button" class="car-turn car-prev" aria-label="Previous car">&lt;</button>
+    <button type="button" class="car-turn car-next" aria-label="Next car">&gt;</button>
+    <span class="car-name" aria-hidden="true"></span>
+    <button type="button" class="car-range" hidden></button>
+    <div class="paper garage" aria-label="Garage"><h2>pick your ride</h2>
+      <button type="button" class="x" aria-label="Close the garage">x</button>
+      <div class="garage-tiles"></div><div class="garage-facts"></div>
+      <button type="button" class="b garage-done">that's my car</button></div>
+  </div>`);
+  bay.prepend(label, select);
+  vehicleRow.append(bay);
 
   const photoPanel = el(`<div class="vehicle-photo-panel" data-vehicle-photo></div>`);
   const claimNote = el(`<p class="hint vehicle-claim hidden"></p>`);
   const rangeWrap = el(`<div class="real-world-range hidden"></div>`);
   const customWrap = el(`<div class="custom-vehicle hidden"></div>`);
-  vehicleRow.append(photoPanel, claimNote, rangeWrap, customWrap);
+  (bay.querySelector('.garage-facts') as HTMLElement).append(photoPanel, claimNote, rangeWrap, customWrap);
+  const garage = wireGarage(bay, select, catalog, defaultId);
   const updatePhoto = (): void => {
     if (select.value === 'custom') renderVehiclePhoto(photoPanel, 'custom', 'Custom vehicle');
     else if (select.value === 'default') renderVehiclePhoto(photoPanel, defaultId, 'Tata Harrier EV (75 kWh)');
@@ -1060,6 +1141,22 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
     }
   };
   updatePhoto();
+  const showDefault = (): void => {
+    const entry = catalog.find((c) => c.id === defaultId);
+    if (entry) {
+      claimNote.textContent = `Manufacturer claim: ${entry.claimedRangeKm} km (MIDC) — not real-world range.`;
+      claimNote.classList.remove('hidden');
+    }
+    rangeWrap.classList.remove('hidden');
+    rangeWrap.innerHTML = `
+      <div class="field-row">
+        <label for="rw-range">Your real-world range with this car (km)</label>
+        <input class="input" id="rw-range" data-real-world type="number" min="20" max="1500" step="1" placeholder="e.g. 420" />
+      </div>
+      <p class="hint">What you really get on a full battery. Leave it empty and we plan with our own careful estimate.</p>`;
+  };
+  showDefault();
+  garage.refresh();
 
   select.addEventListener('change', () => {
     claimNote.classList.add('hidden');
@@ -1071,6 +1168,8 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
     updatePhoto();
 
     if (select.value === 'default') {
+      showDefault();
+      garage.refresh();
       return;
     }
     if (select.value === 'custom') {
@@ -1081,6 +1180,8 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
         <div class="field-row"><label for="custom-range">Your real-world range (km)</label>
           <input class="input" id="custom-range" data-real-world type="number" min="20" max="1500" step="1" placeholder="350" /></div>
         <p class="hint">Real-world range is your input — we never derive it from manufacturer claims.</p>`;
+      garage.refresh();
+      garage.open();
       return;
     }
     const entry = catalog.find((c) => c.id === select.value);
@@ -1094,13 +1195,15 @@ function buildVehicleSelect(vehicleRow: HTMLElement, catalog: VehicleCatalogEntr
         <input class="input" id="rw-range" data-real-world type="number" min="20" max="1500" step="1" placeholder="e.g. 300" />
       </div>
       <p class="hint warn-hint">Required: planning needs your real-world range. Claims cannot stand in for it.</p>`;
+    garage.refresh();
+    garage.open();
   });
+  return garage;
 }
 
 /** One origin/destination search field with debounced autocomplete. */
 function makeSearchField(
   labelText: string,
-  placeholder: string,
   field: 'origin' | 'destination',
   onPicked: (hit: GeocodeHit | null) => void,
 ): {
@@ -1110,16 +1213,25 @@ function makeSearchField(
   setSavedPlace: (place: { label: string; lat: number; lon: number }) => void;
   /** Swap moves a resolved place between fields without an input event. */
   syncPicked: (isPicked: boolean) => void;
+  isOpen: () => boolean;
 } {
-  const letter = field === 'origin' ? 'A' : 'B';
   const popupId = `place-options-${field}`;
+  const start = field === 'origin';
+  // One real search box. At rest it lies invisibly over its road sign; while
+  // open it is the box inside the paper picker.
   const wrap = el(`
     <div class="search-field" data-field="${field}">
-      <label class="search-label" for="${popupId}-input">${labelText}</label>
-      <div class="search-box">
-        <span class="search-icon" aria-hidden="true">${letter}</span>
-        <input class="input" id="${popupId}-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${popupId}" placeholder="${placeholder}" aria-label="${labelText}" />
-        <div id="${popupId}" class="suggestions hidden" role="listbox" aria-label="${labelText} suggestions"></div>
+      <i class="pole" aria-hidden="true"></i><i class="pole" aria-hidden="true"></i>
+      <div class="sign" aria-hidden="true"><small>${start ? 'starting from' : 'going to'}</small><b></b></div>
+      <div class="picker">
+        <h2 aria-hidden="true">${start ? 'where are you now?' : 'where to?'}</h2>
+        <button type="button" class="x" tabindex="-1" aria-hidden="true">x</button>
+        <label class="sr-only" for="${popupId}-input">${labelText}</label>
+        <div class="search-box">
+          <input class="input" id="${popupId}-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${popupId}" placeholder="type any place, or tap one" aria-label="${labelText}" />
+          <div id="${popupId}" class="suggestions hidden" role="listbox" aria-label="${labelText} suggestions"></div>
+        </div>
+        <div class="place-tiles" aria-hidden="true"></div>
       </div>
       <div class="place-nudge hidden" data-place-nudge></div>
     </div>
@@ -1127,6 +1239,32 @@ function makeSearchField(
   const input = wrap.querySelector('input') as HTMLInputElement;
   const list = wrap.querySelector('.suggestions') as HTMLElement;
   const nudge = wrap.querySelector('[data-place-nudge]') as HTMLElement;
+  const signText = wrap.querySelector('.sign b') as HTMLElement;
+  const showSign = (): void => {
+    const text = input.value.split(',')[0]?.trim() ?? '';
+    signText.textContent = text.startsWith('Pin at') ? 'my pin' : text || 'pick a place';
+    signText.classList.toggle('is-long', (signText.textContent ?? '').length > 11);
+    wrap.classList.toggle('is-empty', !text);
+  };
+  const open = (): void => { wrap.classList.add('is-open'); };
+  const close = (): void => { wrap.classList.remove('is-open'); showSign(); };
+  const tiles = wrap.querySelector('.place-tiles') as HTMLElement;
+  // Pressing inside the picker must not take focus out of the search box.
+  wrap.querySelector('.picker')?.addEventListener('mousedown', (e) => { if (e.target !== input) e.preventDefault(); });
+  wrap.querySelector('.x')?.addEventListener('click', () => { close(); input.blur(); });
+  for (const city of CITIES) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.tabIndex = -1;
+    const art = LAND[city.label.toLowerCase()] ?? TOWN;
+    const picture = document.createElement('canvas');
+    picture.width = art.width;
+    picture.height = art.height;
+    picture.getContext('2d')?.drawImage(art.canvas(), 0, 0);
+    tile.append(picture, city.label);
+    tile.addEventListener('click', () => setSavedPlace(city));
+    tiles.appendChild(tile);
+  }
   // Latest suggestions for the CURRENT text; a nudge may offer the top one,
   // but nothing is ever picked without an explicit tap.
   let lastHits: GeocodeHit[] = [];
@@ -1139,6 +1277,7 @@ function makeSearchField(
     onPicked(h);
     hideList();
     hideNudge();
+    close();
     input.dispatchEvent(new Event('picked'));
   };
   const offerNudge = (): void => {
@@ -1200,6 +1339,8 @@ function makeSearchField(
   };
 
   input.addEventListener('input', () => {
+    open();
+    showSign();
     onPicked(null);
     picked = false;
     lastHits = [];
@@ -1257,7 +1398,7 @@ function makeSearchField(
       // Dismiss the innermost popup first. Do not clear the search input
       // through its native Escape action or close the entire mobile sheet.
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       invalidateSuggestions();
       return;
     }
@@ -1280,44 +1421,48 @@ function makeSearchField(
     // Allow suggestion clicks to register, but do not let an old blur
     // hide choices after the user has already returned to this field.
     setTimeout(() => {
-      if (document.activeElement !== input) { hideList(); offerNudge(); }
+      if (document.activeElement !== input) { hideList(); close(); offerNudge(); }
     }, 180);
   });
   input.addEventListener('focus', () => {
     hideNudge();
+    if (input.dataset.quiet == null) open();
+    delete input.dataset.quiet;
     if (list.children.length > 0) showList();
+    if (picked) input.select();
   });
-
-  // mobile: open panel when focusing search
-  input.addEventListener('focus', () => {
-    const panel = document.getElementById('planner-panel');
-    if (window.innerWidth <= 720 && panel && !panel.classList.contains('open')) {
-      panel.classList.add('open');
-      document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
-      document.getElementById('sheet-open')?.classList.add('hidden');
-    }
+  // Already focused after a pick: a tap on the sign opens it again.
+  input.addEventListener('click', open);
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !wrap.classList.contains('is-open') || !list.classList.contains('hidden')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
   });
 
   // Saved coordinates come from storage, never from the geocoder. Invalidate
   // any pending query/response first so a late result cannot replace the
   // exact place the user chose when replanning.
-  const setSavedPlace = (place: { label: string; lat: number; lon: number }): void => {
+  function setSavedPlace(place: PickedPlace): void {
     onPicked(null);
     invalidateSuggestions();
     input.value = place.label;
     onPicked({ ...place, name: place.label, city: null, state: null, country: null });
     picked = true;
     hideNudge();
+    close();
     input.dispatchEvent(new Event('picked'));
-  };
+  }
 
   const syncPicked = (isPicked: boolean): void => {
     picked = isPicked;
     lastHits = [];
     hideNudge();
+    showSign();
   };
+  showSign();
 
-  return { wrap, input, invalidateSuggestions, setSavedPlace, syncPicked };
+  return { wrap, input, invalidateSuggestions, setSavedPlace, syncPicked, isOpen: () => wrap.classList.contains('is-open') };
 }
 
 function showError(box: HTMLElement, message: string): void {

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('route swap invalidates the old field query without changing swapped coordinates', async ({ page }) => {
   let release!: () => void;

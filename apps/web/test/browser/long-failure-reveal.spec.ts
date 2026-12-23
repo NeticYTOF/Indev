@@ -17,7 +17,7 @@
  *
  * Run (Linux): npm ci && npm run test:browser:setup && npm run test:browser
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './unfolded.js';
 
 const LONG_EVIDENCE =
   'Plan not determined: the run exhausted its budget of 200 upstream attempts before the whole route could be scanned. ' +
@@ -42,9 +42,10 @@ async function revealState(page: Page): Promise<RevealState> {
     if (!title || !detail) return { title: false, detail: false, focused: false };
     const r1 = title.getBoundingClientRect();
     const r2 = detail.getBoundingClientRect();
-    const panel = document.getElementById('planner-panel')!.getBoundingClientRect();
-    const top = Math.max(0, panel.top);
-    const bottom = Math.min(window.innerHeight, panel.bottom);
+    // The message stands above the road in its own box; nothing may be cut off.
+    const box = document.querySelector('.error-box')!.getBoundingClientRect();
+    const top = Math.max(0, box.top);
+    const bottom = Math.min(window.innerHeight, box.bottom);
     return {
       title: r1.top >= top && r1.bottom <= bottom,
       detail: r2.top >= top && r2.bottom <= bottom,
@@ -80,7 +81,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function forceLongFailure(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: 'Plan with AI', exact: true })).toBeVisible();
   const from = page.getByRole('combobox', { name: 'From', exact: true });
   await from.fill('Delhi');
   await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();

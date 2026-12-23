@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 // Typed-but-unpicked text gets an explicit "Use <top match>?" offer on blur.
 // Nothing is ever picked implicitly: planning stays blocked until a tap.

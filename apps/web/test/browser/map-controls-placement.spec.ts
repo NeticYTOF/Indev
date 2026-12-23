@@ -1,15 +1,12 @@
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /**
- * The locate and zoom controls sit at the map's bottom-left. From 721px up the
- * planner panel covers that corner, so the controls must be offset clear of it:
- * MapLibre's own stylesheet loads after ours and would otherwise leave them
- * stacked under the panel, visible to neither the mouse nor the eye while still
- * holding a place in the tab order.
+ * The locate and zoom controls stand at the map's bottom-right, above the road
+ * strip, where neither the mouse nor the eye may find them covered.
  */
 for (const width of [768, 900, 1280]) {
-  test(`map controls clear the planner panel at ${width}px`, async ({ page }) => {
+  test(`map controls stand clear of the road at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route(/^https?:\/\//, async (route) => {
       const url = new URL(route.request().url());
@@ -22,8 +19,8 @@ for (const width of [768, 900, 1280]) {
 
     const result = await page.evaluate(() => {
       const panel = document.querySelector('#planner-panel') as HTMLElement;
-      const panelRight = panel.getBoundingClientRect().right;
-      const rows: { label: string; left: number; reachable: boolean }[] = [];
+      const roadTop = panel.getBoundingClientRect().top;
+      const rows: { label: string; bottom: number; reachable: boolean }[] = [];
       for (const selector of ['[aria-label="Find my location"]', 'button[aria-label="Zoom in"]', 'button[aria-label="Zoom out"]']) {
         const el = document.querySelector(selector) as HTMLElement | null;
         if (!el) continue;
@@ -31,17 +28,17 @@ for (const width of [768, 900, 1280]) {
         const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null;
         rows.push({
           label: el.getAttribute('aria-label') ?? selector,
-          left: Math.round(box.left),
+          bottom: Math.round(box.bottom),
           reachable: top === el || el.contains(top),
         });
       }
-      return { panelRight: Math.round(panelRight), rows };
+      return { roadTop: Math.round(roadTop), rows };
     });
 
     expect(result.rows.length).toBe(3);
     for (const row of result.rows) {
-      expect(row.left, `${row.label} starts right of the panel`).toBeGreaterThanOrEqual(result.panelRight);
-      expect(row.reachable, `${row.label} is not covered by the panel`).toBe(true);
+      expect(row.bottom, `${row.label} ends above the road`).toBeLessThanOrEqual(result.roadTop);
+      expect(row.reachable, `${row.label} is not covered`).toBe(true);
     }
   });
 }
@@ -109,6 +106,8 @@ test('compare mode takes the covered map out of the tab order', async ({ page })
   }
 
   await page.locator('[data-compare-back]').click();
+  await expect(page.locator('#trips-drawer')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
   const after = await page.evaluate(() => {
     const map = document.getElementById('map') as (HTMLElement & { inert: boolean }) | null;
@@ -172,6 +171,9 @@ test('every way out of compare mode hands the map back', async ({ page }) => {
     if (exit === 'escape') await page.keyboard.press('Escape');
     if (exit === 'clear') await page.locator('[data-compare-clear]').click();
     if (exit === 'remove') await page.locator('[data-compare-remove]').first().click();
+    // Every way out lands back in the saved trips; leave those as well.
+    await expect(page.locator('#trips-drawer')).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(600);
     const after = await mapState();
     expect(after.inert, `map is usable again after ${exit}`).toBe(false);
@@ -180,10 +182,8 @@ test('every way out of compare mode hands the map back', async ({ page }) => {
 });
 
 /**
- * The saved-trips drawer slides in from the right and, below about 860px, reaches
- * the map's bottom-left controls and leaves them unreachable. They must leave the
- * tab order while it is open there, and stay as they are on wider screens where
- * they are still usable.
+ * The saved-trips drawer lies over the map's bottom-right controls at every
+ * width. They must leave the tab order while it is open and come back after.
  */
 test('the saved-trips drawer takes the controls it covers out of the tab order', async ({ page }) => {
   const drawerTrip = (id: string, name: string) => ({
@@ -207,41 +207,15 @@ test('the saved-trips drawer takes the controls it covers out of the tab order',
   });
   await page.route('**/api/trips', (route) => route.fulfill({ json: { trips: [drawerTrip('a', 'Delhi to Jaipur'), drawerTrip('b', 'Pune to Goa')] } }));
 
-  // narrow: the drawer covers the controls
-  await page.setViewportSize({ width: 768, height: 900 });
-  await page.goto('/');
-  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
-  await page.waitForTimeout(700);
-  expect((await controlState()).visibility).toBe('visible');
-  await page.locator('#trips-button').click();
-  await page.waitForTimeout(600);
-  expect((await controlState()).visibility, 'covered by the open drawer').toBe('hidden');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(600);
-  const restored = await controlState();
-  expect(restored.visibility).toBe('visible');
-  expect(restored.reachable).toBe(true);
-
-  // mid: the drawer is 392px from the right edge, so at 880px it still reaches
-  // the control column (which ends at 486px) even though the window is wide.
-  await page.setViewportSize({ width: 880, height: 900 });
-  await page.reload();
-  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
-  await page.waitForTimeout(700);
-  await page.locator('#trips-button').click();
-  await page.waitForTimeout(600);
-  const mid = await controlState();
-  expect(mid.visibility, 'covered by the open drawer at 880px').toBe('hidden');
-  expect(mid.reachable).toBe(false);
-
-  // wide: the drawer sits clear of them, so nothing changes
-  await page.setViewportSize({ width: 1000, height: 900 });
-  await page.reload();
-  await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
-  await page.waitForTimeout(700);
-  await page.locator('#trips-button').click();
-  await page.waitForTimeout(600);
-  const wide = await controlState();
-  expect(wide.visibility).toBe('visible');
-  expect(wide.reachable).toBe(true);
+  for (const width of [768, 1000, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('#place-options-origin-input')).toBeVisible({ timeout: 20000 });
+    await page.waitForTimeout(500);
+    expect((await controlState()).visibility).toBe('visible');
+    await page.locator('#trips-button').click();
+    await expect.poll(async () => (await controlState()).visibility, { message: `covered at ${width}px` }).toBe('hidden');
+    await page.keyboard.press('Escape');
+    await expect.poll(controlState).toEqual({ visibility: 'visible', reachable: true });
+  }
 });

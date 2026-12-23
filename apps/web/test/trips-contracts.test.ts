@@ -19,7 +19,9 @@ describe('saved-trips drawer close: focus never dies with the drawer', () => {
     // display:none and focus silently fell to <body>.
     expect(tripsSrc).toContain('export function hideTripsDrawer(');
     expect(tripsSrc).toContain('hideTripsDrawer(drawer);');
-    expect((mainSrc.match(/hideTripsDrawer\(drawer\);/g) ?? []).length).toBe(2);
+    // Open button, Escape, and starting to type in a road sign.
+    expect((mainSrc.match(/hideTripsDrawer\(drawer\);/g) ?? []).length).toBe(3);
+    expect(mainSrc).not.toContain("drawer.classList.add('hidden')");
   });
 
   it('restores focus ONLY when the hide destroyed it (focus was inside)', () => {

@@ -1,12 +1,11 @@
 /**
- * Battery-along-the-route chart, in the Bklit UI style (clean area/line
- * chart, a scrubbing crosshair and a live readout), built on d3 directly
- * because Bklit is React-only and this app is vanilla.
+ * Battery-along-the-route chart, an area chart with a scrubbing
+ * crosshair and a live readout, built on d3 and linked to the car on the map.
  *
  * - X is route distance (km), Y is battery % (0-100). The series is the
  *   real planned profile: start charge, then for each stop the arrival dip
  *   and the post-charge jump at the same chainage, then destination arrival.
- * - Solid colour only. The area under the line is a flat translucent fill.
+ * - Colour is the battery level itself: the same as the road on the map.
  * - The readout uses NumberFlow so values roll instead of snapping.
  * - Pure presentation: built from plan facts, nothing is estimated. When
  *   the facts needed for a truthful line are missing, no chart renders.
@@ -16,6 +15,8 @@ import { scaleLinear } from 'd3-scale';
 import { bisector } from 'd3-array';
 import 'number-flow';
 import type NumberFlow from 'number-flow';
+import { onDrive, scrubDrive } from '../drive.js';
+import { BANDS } from '../drive-profile.js';
 
 export interface ChargePoint {
   /** Route chainage in km. */
@@ -145,7 +146,7 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     const linePath = line<ChargePoint>().x((d) => x(d.km)).y((d) => y(d.soc))(series) ?? '';
     const areaPath = area<ChargePoint>().x((d) => x(d.km)).y0(y(0)).y1((d) => y(d.soc))(series) ?? '';
     const yTicks = [0, 25, 50, 75, 100];
-    const xTicks = x.ticks(W < 420 ? 3 : 5).filter((t) => t > 0 && x(totalKm) - x(t) > 46);
+    const xTicks = x.ticks(W < 420 ? 3 : 5).filter((t) => t > 0 && x(totalKm) - x(t) > 72);
     const stops = series.filter((p) => p.kind === 'arrive' || p.kind === 'leave');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('width', String(W));
@@ -155,6 +156,8 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
       `<g class="cc-yaxis">${yTicks.map((t) => `<text x="${M.left - 8}" y="${y(t)}" dy="0.32em">${t}</text>`).join('')}</g>` +
       `<g class="cc-xaxis">${xTicks.map((t) => `<text x="${x(t)}" y="${H - 6}">${t}</text>`).join('')}` +
         `<text x="${W - M.right}" y="${H - 6}" class="cc-x-end">${Math.round(totalKm)} km</text></g>` +
+      `<defs><linearGradient id="cc-ramp" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(100)}" y2="${y(0)}">` +
+        BANDS.map(([from, color], i) => { const top = i ? BANDS[i - 1]![0] : 100; return `<stop offset="${1 - top / 100}" stop-color="${color}"/><stop offset="${1 - from / 100}" stop-color="${color}"/>`; }).join('') + '</linearGradient></defs>' +
       `<path class="cc-area" d="${areaPath}"/>` +
       `<path class="cc-line" d="${linePath}" pathLength="1"/>` +
       `<g class="cc-stops">${stops.map((p, i) => `<circle class="cc-stop" data-kind="${p.kind}" style="--i:${i >> 1}" cx="${x(p.km)}" cy="${y(p.soc)}" r="4"/>`).join('')}</g>` +
@@ -164,6 +167,9 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     drawn = true;
   };
 
+  let shownSoc = NaN;
+  let shownKm = NaN;
+  let following = false;
   const show = (km: number, label: string, on: boolean): void => {
     const soc = socAt(km);
     const cursor = svg.querySelector('.cc-cursor');
@@ -177,9 +183,16 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
       cdot.setAttribute('cy', String(y(soc)));
       cursor.classList.toggle('is-on', on);
     }
-    nfSoc.update(Math.round(soc));
-    nfKm.update(Math.round(km));
-    where.textContent = label;
+    const [socNow, kmNow] = [Math.round(soc), Math.round(km)];
+    // The rolling digits are costly; only roll them for a new number, and not
+    // while the car itself is counting up.
+    for (const [node, value, was] of [[nfSoc, socNow, shownSoc], [nfKm, kmNow, shownKm]] as const) {
+      if (value === was) continue;
+      node.animated = !following;
+      node.update(value);
+    }
+    [shownSoc, shownKm] = [socNow, kmNow];
+    if (where.textContent !== label) where.textContent = label;
   };
   const rest = (): void => {
     show(last.km, `${kindText(last)} ${last.label}`, false);
@@ -194,14 +207,29 @@ export function mountChargeChart(host: HTMLElement, plan: ChargeChartSource): bo
     const stop = series.find((p) => p.kind === 'leave' && Math.abs(x(p.km) - px) <= 10);
     if (stop) {
       const arrived = series[series.indexOf(stop) - 1] ?? stop;
+      scrubDrive(stop.km);
       show(stop.km, `${stop.label}: ${Math.round(arrived.soc)}% → ${Math.round(stop.soc)}%`, true);
     } else {
+      scrubDrive(km);
       show(km, km <= 0 ? `Leaving ${first.label}` : 'On the road', true);
     }
   };
+  // The car on the map and this cursor are one position: move either.
+  let scrubbing = false;
+  const stopListening = onDrive((km) => {
+    if (!host.isConnected && drawn) { stopListening(); return; }
+    if (scrubbing || width === 0) return;
+    // A closed trip book costs nothing; the trip's end is always written down.
+    if (km < totalKm - 0.01 && !host.checkVisibility({ visibilityProperty: true })) return;
+    following = true;
+    if (km >= totalKm - 0.01) rest();
+    else show(km, km <= 0.01 ? `Leaving ${first.label}` : 'On the road', true);
+    following = false;
+  });
+  svg.addEventListener('pointerenter', () => { scrubbing = true; });
   svg.addEventListener('pointermove', fromEvent);
   svg.addEventListener('pointerdown', (ev) => fromEvent(ev));
-  svg.addEventListener('pointerleave', rest);
+  svg.addEventListener('pointerleave', () => { scrubbing = false; if (!scrubDrive(totalKm)) rest(); });
   svg.addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') rest(); });
 
   draw();

@@ -14,6 +14,19 @@ export function formatDuration(totalMin: number | null | undefined): string {
 }
 
 /** "284.9 km" -> "285 km". */
+/**
+ * Splits an already-escaped place label into its town and the rest, so the
+ * town can be painted large. The text content stays exactly the label.
+ */
+export function placeLettering(escapedLabel: string): string {
+  const comma = escapedLabel.indexOf(',');
+  const town = comma < 0 ? escapedLabel : escapedLabel.slice(0, comma);
+  const rest = comma < 0 ? '' : escapedLabel.slice(comma + 1).trimStart();
+  const gap = comma < 0 ? '' : escapedLabel.slice(comma, escapedLabel.length - rest.length);
+  return `<span class="town${town.length > 11 ? ' is-long' : ''}">${town}</span>` +
+    (rest ? `<span class="sep">${gap}</span>${rest}` : gap);
+}
+
 export function formatKm(km: number): string {
   if (!Number.isFinite(km)) return '—';
   return `${Math.round(km)} km`;

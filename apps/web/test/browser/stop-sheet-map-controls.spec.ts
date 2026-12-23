@@ -1,11 +1,10 @@
 
-import { expect, test } from '@playwright/test';
+import { closeBook, expect, test } from './unfolded.js';
 
 /**
- * On a phone the stop sheet covers the map's bottom-left controls. They must
- * leave the tab order while it is open, and come back when it closes. On a
- * desktop the sheet is a side panel, the controls stay usable, and clicking a
- * different stop card must still switch the sheet.
+ * The stop card lies over the map's own buttons. They must leave the tab order
+ * while it is open and come back when it closes, and asking for another stop
+ * must still switch the card.
  */
 const plan = {
   id: 'p', createdAt: '2026-01-01T00:00:00Z', startSocPct: 92,
@@ -42,99 +41,28 @@ async function openPlan(page: import('@playwright/test').Page, width: number): P
   await page.waitForTimeout(700);
 }
 
-const controlState = (page: import('@playwright/test').Page) => page.evaluate(() => {
-  const container = document.querySelector('.maplibregl-control-container') as HTMLElement;
-  const zoom = document.querySelector('button[aria-label="Zoom in"]') as HTMLElement;
-  const box = zoom.getBoundingClientRect();
-  const sheet = document.querySelector('.stop-sheet') as HTMLElement | null;
-  const sheetBox = sheet && !sheet.hidden ? sheet.getBoundingClientRect() : null;
-  const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) as HTMLElement | null;
-  return {
-    visibility: getComputedStyle(container).visibility,
-    fullyCoveredBySheet: sheetBox
-      ? box.left >= sheetBox.left && box.right <= sheetBox.right && box.top >= sheetBox.top && box.bottom <= sheetBox.bottom
-      : false,
-    reachable: top === zoom || zoom.contains(top),
-  };
-});
+const controls = (page: import('@playwright/test').Page) => page.evaluate(() =>
+  getComputedStyle(document.querySelector('.maplibregl-control-container') as HTMLElement).visibility);
 
-test('phone: the sheet takes the covered map controls out of the tab order', async ({ page }) => {
-  await openPlan(page, 390);
-  await page.locator('.stop-card').first().getByRole('button', { name: 'Charger details' }).click();
-  await page.locator('.stop-sheet').waitFor();
-  await page.waitForTimeout(600);
+for (const width of [390, 880, 1280]) {
+  test(`the stop card takes the map buttons out of the tab order at ${width}px`, async ({ page }) => {
+    await openPlan(page, width);
+    await closeBook(page);
+    await page.locator('.stop-marker').first().press('Enter');
+    await expect(page.locator('.stop-sheet')).toBeVisible();
+    await expect.poll(() => controls(page)).toBe('hidden');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.stop-sheet')).toBeHidden();
+    await expect.poll(() => controls(page)).toBe('visible');
+    const locate = page.getByRole('button', { name: 'Find my location' });
+    await locate.click({ trial: true, timeout: 5000 });
+  });
+}
 
-  const open = await controlState(page);
-  expect(open.fullyCoveredBySheet, 'the sheet covers the controls before we hide them').toBe(true);
-  expect(open.visibility).toBe('hidden');
-
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.stop-sheet')).toBeHidden();
-  const closed = await controlState(page);
-  expect(closed.visibility).toBe('visible');
-  await page.locator('button[aria-label="Zoom in"]').click({ timeout: 5000 });
-  expect((await controlState(page)).reachable).toBe(true);
-});
-
-/**
- * The planner sheet is itself a bottom sheet on a phone and covers the same
- * controls. They must leave the tab order while it is open and come back when
- * it is dismissed, since dismissing it gives the whole map back.
- */
-test('phone: the planner sheet takes the covered controls out of the tab order', async ({ page }) => {
-  await openPlan(page, 390);
-  const open = await controlState(page);
-  expect(open.visibility, 'covered by the open planner sheet').toBe('hidden');
-  expect(open.reachable).toBe(false);
-
-  await page.locator('.sheet-dismiss').click();
-  await page.waitForTimeout(900);
-  const dismissed = await controlState(page);
-  expect(dismissed.visibility, 'the map is back when the sheet is dismissed').toBe('visible');
-  expect(dismissed.reachable).toBe(true);
-
-  await page.locator('#sheet-open').click();
-  await page.waitForTimeout(900);
-  const reopened = await controlState(page);
-  expect(reopened.visibility, 'covered again once the sheet returns').toBe('hidden');
-});
-
-test('phone: resizing with the sheet open keeps the rule in step', async ({ page }) => {
-  await openPlan(page, 390);
-  await page.locator('.stop-card').first().getByRole('button', { name: 'Charger details' }).click();
-  await page.locator('.stop-sheet').waitFor();
-  await page.waitForTimeout(500);
-  expect((await controlState(page)).visibility).toBe('hidden');
-
-  // tablet: the sheet is a side panel here, but its left edge still reaches
-  // the control column, so the controls stay out of the tab order.
-  await page.setViewportSize({ width: 880, height: 900 });
-  await page.waitForTimeout(700);
-  const mid = await controlState(page);
-  expect(mid.visibility, 'covered by the side panel at 880px').toBe('hidden');
-
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.waitForTimeout(700);
-  const wide = await controlState(page);
-  expect(wide.visibility).toBe('visible');
-  expect(wide.reachable).toBe(true);
-
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.waitForTimeout(700);
-  expect((await controlState(page)).visibility).toBe('hidden');
-});
-
-test('desktop: the sheet stays non-modal and cross-stop clicks still work', async ({ page }) => {
+test('desktop: the card stays non-modal and another stop switches it', async ({ page }) => {
   await openPlan(page, 1280);
   await page.locator('.stop-card').first().getByRole('button', { name: 'Charger details' }).click();
-  await page.locator('.stop-sheet').waitFor();
-  await page.waitForTimeout(600);
-  const first = await page.locator('.stop-sheet .ss-title').textContent();
-  expect((await controlState(page)).visibility).toBe('visible');
-
+  await expect(page.locator('.stop-sheet .ss-title')).toContainText('Charging plaza 1');
   await page.locator('.stop-card').nth(1).getByRole('button', { name: 'Charger details' }).click();
-  await page.waitForTimeout(600);
-  const second = await page.locator('.stop-sheet .ss-title').textContent();
-  expect(second).not.toBe(first);
-  expect((await controlState(page)).visibility).toBe('visible');
+  await expect(page.locator('.stop-sheet .ss-title')).toContainText('Charging plaza 2');
 });

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, openExtras, test } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 for (const mode of ['plan', 'ai']) {
@@ -27,6 +27,7 @@ for (const mode of ['plan', 'ai']) {
       await page.getByRole('combobox', { name, exact: true }).fill(query!);
       await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();
     }
+    if (mode === 'ai') await openExtras(page);
     const button = page.locator(mode === 'plan' ? '.planner-go' : '[data-ai-plan]');
     await button.click();
     await expect(button).toBeDisabled();

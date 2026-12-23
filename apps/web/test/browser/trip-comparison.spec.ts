@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 import type { Page } from '@playwright/test';
 
 async function blockOutside(page: Page): Promise<void> {
@@ -145,8 +145,6 @@ test('Escape returns to saved trips and keeps the comparison ready to reopen', a
   await expect(page.locator('#trips-button')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('[data-compare-selected]')).toHaveText('Compare selected (2/2)');
   await expect(page.locator('[data-compare-selected]')).toBeEnabled();
-  await expect(page.locator('#planner-panel')).toHaveClass(/open/);
-  await expect(page.locator('#sheet-open')).toBeHidden();
   await expect(page.locator('[data-compare-selected]')).toBeFocused();
   await page.locator('[data-compare-selected]').click();
   await expect(page.locator('#trips-drawer')).toBeHidden();

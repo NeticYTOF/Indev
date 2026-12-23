@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /** Plan a synthetic trip on the mock stack and return once results are up. */
 async function planTrip(page: import('@playwright/test').Page): Promise<void> {

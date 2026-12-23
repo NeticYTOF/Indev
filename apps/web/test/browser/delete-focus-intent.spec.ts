@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 for (const moved of [false, true]) {
   test(`delete completion ${moved ? 'preserves deliberate planner focus' : 'restores normal drawer context'}`, async ({ page }) => {

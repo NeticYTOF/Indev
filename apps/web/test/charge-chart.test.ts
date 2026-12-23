@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { chargeSeries } from '../src/ui/charge-chart';
-import { subsetBasecoatStyle } from '../basecoat-subset';
 
 const plan = {
   startSocPct: 90,
@@ -50,28 +46,5 @@ describe('chargeSeries', () => {
     expect(chargeSeries({ ...plan, stops: [plan.stops[1], plan.stops[0]] })).toBeNull();
     expect(chargeSeries({ ...plan, stops: [{ ...plan.stops[0], chainageKm: 900 }] })).toBeNull();
     expect(chargeSeries({ ...plan, stops: [{ ...plan.stops[0], arriveSocPct: Number.NaN }] })).toBeNull();
-  });
-});
-
-describe('basecoat subset', () => {
-  const require = createRequire(import.meta.url);
-  const vega = readFileSync(join(dirname(require.resolve('basecoat-css/package.json')), 'dist', 'styles', 'vega.css'), 'utf8');
-  const out = subsetBasecoatStyle(vega);
-
-  it('keeps only the components the app renders, inside one balanced layer', () => {
-    expect(out.startsWith('@layer components {')).toBe(true);
-    expect((out.match(/\{/g) ?? []).length).toBe((out.match(/\}/g) ?? []).length);
-    for (const kept of ['/* Button */', '/* Input */', '/* Native Select */', '/* Badge */', '/* Tooltip */']) {
-      expect(out).toContain(kept);
-    }
-    for (const dropped of ['/* Sidebar */', '/* Combobox */', '/* Dialog */', '/* Accordion */', '/* Input OTP */']) {
-      expect(out).not.toContain(dropped);
-    }
-    expect(out.length).toBeLessThan(vega.length / 4);
-  });
-
-  it('matches the committed generated file', () => {
-    const committed = readFileSync(new URL('../src/ui/generated/basecoat-vega.css', import.meta.url), 'utf8');
-    expect(committed).toBe(out);
   });
 });

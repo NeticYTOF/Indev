@@ -47,6 +47,7 @@ interface PhotonResponse {
   }>;
 }
 
+const INDIA_BOX = '68,6,97.5,37.2';
 const INDIA_BIAS: Coords = { lat: 22.5, lon: 79 }; // rough geographic centre of India
 
 export class PhotonGeocoder {
@@ -64,7 +65,11 @@ export class PhotonGeocoder {
     this.bias = opts.bias ?? INDIA_BIAS;
   }
 
-  /** Search places by free text (e.g. "Jaipur", "Connaught Place Delhi"). */
+  /**
+   * Search places by free text (e.g. "Jaipur", "Connaught Place Delhi").
+   * India only, and well-known places first: with a strong pull to the middle
+   * of the map, "Bandra" meant four villages before the one in Mumbai.
+   */
   async search(query: string, limit = 6): Promise<GeocodeHit[]> {
     const params = new URLSearchParams({
       q: query,
@@ -72,6 +77,9 @@ export class PhotonGeocoder {
       lang: 'en',
       lat: String(this.bias.lat),
       lon: String(this.bias.lon),
+      zoom: '4',
+      location_bias_scale: '0.8',
+      bbox: INDIA_BOX,
     });
     const json = await this.getJson<PhotonResponse>(`${this.base}/api?${params.toString()}`);
     const features = json?.features;

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { changeTrip, openExtras, emptyWorld, expect, test } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const origin = { label: 'Malformed origin', lat: 28, lon: 77 };
@@ -33,9 +33,14 @@ async function pickPlaces(page: import('@playwright/test').Page) {
 }
 
 async function localMapStyle(page: import('@playwright/test').Page) {
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
+}
+
+/** Starts a run from wherever the page is: signs, or a trip already on the road. */
+async function press(page: Page, mode: 'plan' | 'ai'): Promise<void> {
+  if (mode === 'ai') await openExtras(page);
+  else if (!(await page.locator('.planner-go').isVisible())) await changeTrip(page);
+  await page.locator(mode === 'plan' ? '.planner-go' : '[data-ai-plan]').click();
 }
 
 for (const mode of ['plan', 'ai'] as const) {
@@ -70,7 +75,7 @@ for (const mode of ['plan', 'ai'] as const) {
     await page.goto('/');
     await pickPlaces(page);
     const button = page.locator(mode === 'plan' ? '.planner-go' : '[data-ai-plan]');
-    await button.click();
+    await press(page, mode);
     await expect(button).toBeDisabled();
     await expect(page.locator('.planner-form')).toHaveAttribute('aria-busy', 'true');
     release();
@@ -78,7 +83,7 @@ for (const mode of ['plan', 'ai'] as const) {
     await expect(button).toBeEnabled();
     await expect(page.locator('.error-box')).toContainText('Map route unavailable');
     await expect(page.locator('.planner-form')).toHaveAttribute('aria-busy', 'false');
-    await button.click();
+    await press(page, mode);
     await expect(page.locator('.stop-card')).toHaveCount(1);
     await expect(button).toBeEnabled();
     await expect(page.locator('.planner-form')).toHaveAttribute('aria-busy', 'false');
@@ -112,17 +117,17 @@ for (const mode of ['plan', 'ai'] as const) {
     await page.goto('/');
     await pickPlaces(page);
     const button = page.locator(mode === 'plan' ? '.planner-go' : '[data-ai-plan]');
-    await button.click();
+    await press(page, mode);
     await expect(page.locator('.pin-origin')).toHaveCount(1);
     await expect(page.locator('.plan-results')).toBeVisible();
-    await button.click();
+    await press(page, mode);
     await expect(page.locator('.pin-origin')).toHaveCount(0);
     await expect(page.locator('.plan-results')).toHaveCount(0);
     await expect(page.locator('.error-box')).toContainText('The planner could not finish this run');
     await expect(page.locator('.error-box')).not.toContainText('malformed');
     await expect(button).toBeEnabled();
-    await expect(button).toBeFocused();
-    await button.click();
+    await expect(mode === 'plan' ? button : page.locator('.extras-open')).toBeFocused();
+    await press(page, mode);
     await expect(page.locator('.pin-origin')).toHaveCount(1);
     await expect(page.locator('.plan-results')).toBeVisible();
     await expect(page.locator('.error-box')).toBeHidden();
@@ -153,16 +158,16 @@ test('malformed geometry refuses partial drawing, clears stale route and recover
   await page.goto('/');
   await pickPlaces(page);
   const button = page.locator('.planner-go');
-  await button.click();
+  await press(page, 'plan');
   await expect(page.locator('.pin-origin')).toHaveCount(1);
   for (let i = 0; i < variants.length; i += 1) {
-    await button.click();
+    await press(page, 'plan');
     await expect(page.locator('.error-box')).toContainText('Map route unavailable');
     await expect(page.locator('.pin-origin')).toHaveCount(0);
     await expect(page.locator('.plan-results')).toContainText('Map route unavailable');
     await expect(button).toBeEnabled();
   }
-  await button.click();
+  await press(page, 'plan');
   await expect(page.locator('.error-box')).toBeHidden();
   await expect(page.locator('.pin-origin')).toHaveCount(1);
   await expect(page.locator('.stop-card')).toHaveCount(1);

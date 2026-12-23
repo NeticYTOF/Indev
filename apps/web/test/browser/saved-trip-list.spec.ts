@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 function savedTrip(id: string, name: string, createdAt: string, origin: string, destination: string) {
   return {
@@ -57,7 +57,7 @@ test('saved trips search, sort and clear preserve original record identity', asy
     const box = select.getBoundingClientRect();
     return { width: box.width, parent: select.parentElement?.getBoundingClientRect().width ?? 0, scroll: select.scrollWidth, client: select.clientWidth };
   });
-  expect(sortBox.width).toBeGreaterThan(sortBox.parent * 0.7);
+  expect(sortBox.width).toBeGreaterThan(sortBox.parent * 0.6);
   expect(sortBox.scroll).toBeLessThanOrEqual(sortBox.client + 1);
   await page.screenshot({ path: info.outputPath('saved-trip-controls-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });

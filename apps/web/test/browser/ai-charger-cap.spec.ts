@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, openExtras, test, type Page } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 interface Body {
@@ -69,12 +69,14 @@ test('AI charger cap propagates, rejects invalid locally, and blank omits it', a
   await page.goto('/');
   await pick(page, 'From', 'Delhi');
   await pick(page, 'To', 'Jaipur');
+  await openExtras(page);
   const cap = page.locator('#ai-max-charger-kw');
   await expect(cap).toBeVisible();
   await cap.fill('0');
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.error-box')).toContainText('Maximum charger power must be a positive number');
   expect(counters.ai).toBe(0);
+  await openExtras(page);
   await cap.fill('100');
   await cap.blur();
   await expect(page.locator('input[data-custom-kwh]')).toHaveCount(0);
@@ -83,10 +85,11 @@ test('AI charger cap propagates, rejects invalid locally, and blank omits it', a
   expect(counters.lastAiBody).toMatchObject({ maxChargerKw: 100 });
   await expect(page.locator('.stop-stats')).toContainText('Selected charger 60 kW charger (#7220)');
   await expect(page.locator('.stop-stats')).toContainText('Tariff unknown');
-  const capWarn = page.locator('.plan-results > .banners [data-warning-group="route-selected"] > .banner-warn',
+  const capWarn = page.locator('.plan-results [data-warning-group="route-selected"] > .banner-warn',
     { hasText: 'rated at or below the configured kW cap' });
   await expect(capWarn).toHaveCount(1);
   await expect(capWarn).toContainText('rated at or below the configured kW cap');
+  await openExtras(page);
   await expect(cap).toHaveValue('100');
   await cap.fill('');
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();

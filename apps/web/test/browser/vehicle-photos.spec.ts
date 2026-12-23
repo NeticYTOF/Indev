@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 import { VEHICLE_CATALOG } from '@indeev/core';
 import photoSources from '../../public/vehicle-photo-sources.json' with { type: 'json' };
 import { safeHttpUrl } from '../../src/safe-url.js';
@@ -46,7 +46,11 @@ for (const source of photoSources) {
     await selectOf(page).selectOption(value);
     await expect(selectOf(page)).toHaveValue(value);
     await expectLoadedImage(page, source.id, source.alt);
+    // Re-picking the starting car changes nothing, so the garage is opened the way a person would.
+    const garage = page.getByRole('button', { name: 'Open the garage' });
+    if (await garage.getAttribute('aria-expanded') !== 'true') await garage.click();
     const panel = panelOf(page);
+    await expect(panel.locator('.vehicle-photo-credit')).toBeVisible();
     await expect(panel).toContainText(`Photo: ${source.author}`);
     await expect(panel).toContainText(source.license);
     // Edit notes are production detail; the panel no longer shows them.

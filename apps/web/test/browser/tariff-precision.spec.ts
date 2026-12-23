@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('stop tariff preserves paise precision and unknown is not zero', async ({ page }) => {
   await page.route(/^https?:\/\//, async (route) => {

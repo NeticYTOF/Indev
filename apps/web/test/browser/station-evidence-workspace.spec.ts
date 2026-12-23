@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { changeTrip, openTrips, expect, test } from './unfolded.js';
 
 const ORIGIN = { label: 'Delhi', lat: 28.6139, lon: 77.209 };
 const DESTINATION = { label: 'Jaipur', lat: 26.9124, lon: 75.7873 };
@@ -76,7 +76,7 @@ function savedEvidenceTrip(stationId: number, name: string) {
 
 async function openSavedTripByIndex(page: import('@playwright/test').Page, index: number): Promise<void> {
   await page.goto('/');
-  await page.locator('#trips-button').click();
+  await openTrips(page);
   await page.getByRole('button', { name: 'Open', exact: true }).nth(index).click();
 }
 
@@ -209,7 +209,7 @@ for (const idMode of ['same', 'different'] as const) {
     await expect.poll(() => fetches).toBe(1);
     await expect(first.locator('[data-station-evidence-status]')).toContainText('Fetching');
 
-    await page.locator('#trips-button').click();
+    await openTrips(page);
     await page.getByRole('button', { name: 'Open', exact: true }).nth(1).click();
     const reopened = page.locator('.saved-stop').first();
     await expect(reopened.locator('[data-station-evidence]')).toHaveAttribute('data-station-id', String(replacementId));
@@ -252,7 +252,7 @@ test('switching from a held fresh fetch to a saved trip discards the old respons
   await expect.poll(() => fetches).toBe(1);
   await expect(page.locator('.stop-card').first().locator('[data-station-evidence-status]')).toContainText('Fetching');
 
-  await page.locator('#trips-button').click();
+  await openTrips(page);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   const savedDetails = page.locator('.saved-stop').first().locator('[data-station-evidence]');
   await expect(page.locator('.stop-card')).toHaveCount(1);
@@ -298,7 +298,7 @@ test('reopening saved trips with same and different IDs uses each own evidence c
   await expect(first.locator('[data-station-evidence-fetched] [data-station-evidence-result]'))
     .toHaveAttribute('data-evidence-station-id', String(STATION_ID));
 
-  await page.locator('#trips-button').click();
+  await openTrips(page);
   await page.getByRole('button', { name: 'Open', exact: true }).nth(1).click();
   const second = page.locator('.saved-stop').first();
   await expect(second.locator('[data-station-evidence]')).toHaveAttribute('data-station-id', String(STATION_ID + 55));
@@ -332,7 +332,7 @@ test('switching from fresh plan to saved trip keeps separate evidence state', as
   await expect.poll(() => completedFetches).toBe(1);
   await expect(freshDetails.locator('[data-station-evidence-status]')).toContainText('Response received');
 
-  await page.locator('#trips-button').click();
+  await openTrips(page);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.locator('.stop-card')).toHaveCount(1);
   const savedDetails = page.locator('.saved-stop').first().locator('[data-station-evidence]');
@@ -465,7 +465,7 @@ test('saved trip shows stored facts separately from its one manual evidence fetc
   });
 
   await page.goto('/');
-  await page.locator('#trips-button').click();
+  await openTrips(page);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   const details = page.locator('.saved-stop').first().locator('[data-station-evidence]');
   await details.locator('summary').click();
@@ -572,6 +572,7 @@ test('a late response cannot write into a disconnected evidence view', async ({ 
   await expect(oldDetails.locator('[data-station-evidence-status]')).toContainText('Fetching');
 
   // Replanning replaces the result cards while the first fetch is still held.
+  await changeTrip(page);
   await page.getByRole('button', { name: 'Plan route', exact: true }).click();
   await expect(page.locator('[data-journey-briefing]')).toBeVisible();
   release();
@@ -633,6 +634,7 @@ test('keyboard opens details without fetching and a focused input keeps focus wh
 
   await page.getByRole('button', { name: 'Revalidate', exact: true }).first().click();
   await expect.poll(() => fetches).toBe(1);
+  await changeTrip(page);
   const origin = page.getByRole('combobox', { name: 'From', exact: true });
   await origin.focus();
   release();
@@ -673,6 +675,7 @@ for (const replacement of ['same', 'different'] as const) {
     await page.getByRole('button', { name: 'Revalidate', exact: true }).first().click();
     await expect.poll(() => fetches).toBe(1);
 
+    await changeTrip(page);
     await page.getByRole('button', { name: 'Plan route', exact: true }).click();
     await expect.poll(() => plans).toBe(2);
     const replacementId = replacement === 'same' ? STATION_ID : STATION_ID + 777;

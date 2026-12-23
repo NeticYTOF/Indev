@@ -4,7 +4,7 @@
  * Uses the synthetic Delhi → Jaipur plan. The mock distance now follows the
  * endpoints, so leg figures are read from the plan instead of pinned.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { changeTrip, closeBook, emptyWorld, expect, test, type Page } from './unfolded.js';
 
 async function outsideAborted(page: Page): Promise<void> {
   await page.route(/^https?:\/\//, async (route) => {
@@ -13,9 +13,7 @@ async function outsideAborted(page: Page): Promise<void> {
     else await route.abort();
   });
   // A minimal local basemap so the style loads and markers are drawn.
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
 }
 
 interface PlannedStop { chainageKm: number; legKm: number }
@@ -87,6 +85,7 @@ test('tapping a map stop opens its charger details; next/prev, escape and focus 
   await planTwoStops(page);
   const marker = page.getByRole('button', { name: /Charging stop 2: Tata Power Charge Zone .* show charger details/ });
   await expect(marker).toBeVisible();
+  await closeBook(page);
   await marker.click();
   const sheet = page.getByRole('dialog', { name: 'Tata Power Charge Zone' });
   await expect(sheet).toBeVisible();
@@ -141,6 +140,7 @@ test('live status is fetched only on an explicit click, once per click', async (
         connectors: [{ connectorId: 1, type: 'CCS-2', status: 'available', available: true, note: null }] }],
     } } });
   });
+  await closeBook(page);
   await page.getByRole('button', { name: /Charging stop 1: Statiq Highway Plaza/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Statiq Highway Plaza' });
   await expect(sheet).toBeVisible();
@@ -158,8 +158,12 @@ test('live status is fetched only on an explicit click, once per click', async (
 
 test('a new plan closes an open sheet', async ({ page }) => {
   await planTwoStops(page);
+  await closeBook(page);
   await page.getByRole('button', { name: /Charging stop 1: Statiq Highway Plaza/ }).click();
   await expect(page.locator('.stop-sheet')).toBeVisible();
+  await changeTrip(page);
+  await expect(page.locator('.stop-sheet')).toBeHidden();
   await page.locator('.planner-go').click();
+  await expect(page.locator('.trip-sum')).toBeVisible();
   await expect(page.locator('.stop-sheet')).toBeHidden();
 });

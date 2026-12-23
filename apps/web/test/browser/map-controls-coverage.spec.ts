@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 // These walk several widths and a full plan flow each, which is over the 30s
 // default once the suite runs with parallel workers.
@@ -40,6 +40,7 @@ const controlCoverage = (page: import('@playwright/test').Page) => page.evaluate
   const buttons = Array.from(document.querySelectorAll<HTMLElement>('.maplibregl-control-container button'));
   const covered = buttons.filter((button) => {
     const box = button.getBoundingClientRect();
+    if (box.width === 0) return false; // not drawn at this size
     const x = box.left + box.width / 2;
     const y = box.top + box.height / 2;
     if (x < 0 || y < 0 || x > innerWidth - 1 || y > innerHeight - 1) return false;

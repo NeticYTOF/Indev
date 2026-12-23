@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /** External requests are aborted; only the local app and its own server answer. */
 async function localOnly(page: import('@playwright/test').Page): Promise<void> {
@@ -8,50 +8,6 @@ async function localOnly(page: import('@playwright/test').Page): Promise<void> {
     else await route.abort();
   });
 }
-
-test('dragging the sheet header down closes the planner on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await localOnly(page);
-  await page.goto('/');
-  const panel = page.locator('#planner-panel');
-  const openFab = page.locator('#sheet-open');
-  await expect(panel).toBeVisible();
-  await expect(openFab).toBeHidden();
-  const header = panel.locator('.sheet-header');
-  await header.scrollIntoViewIfNeeded();
-  const box = (await header.boundingBox())!;
-  const centreX = box.x + box.width / 2;
-  const centreY = box.y + box.height / 2;
-  await page.mouse.move(centreX, centreY);
-  await page.mouse.down();
-  await page.mouse.move(centreX, centreY + 150, { steps: 8 });
-  await page.mouse.up();
-  // The drag is a shortcut for the real dismiss button, so the sheet closes
-  // the same way it does from the button: the planner hides and the reopen
-  // control appears.
-  await expect(openFab).toBeVisible();
-  await expect(page.locator('.sheet-dragging')).toHaveCount(0);
-});
-
-test('a short drag on the sheet header leaves the planner open', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await localOnly(page);
-  await page.goto('/');
-  const panel = page.locator('#planner-panel');
-  const header = panel.locator('.sheet-header');
-  await header.scrollIntoViewIfNeeded();
-  const box = (await header.boundingBox())!;
-  const centreX = box.x + box.width / 2;
-  const centreY = box.y + box.height / 2;
-  await page.mouse.move(centreX, centreY);
-  await page.mouse.down();
-  await page.mouse.move(centreX, centreY + 40, { steps: 4 });
-  await page.mouse.up();
-  // Under the 90px threshold the sheet springs back and stays open.
-  await expect(page.locator('#sheet-open')).toBeHidden();
-  await expect(panel).toBeVisible();
-  await expect(page.locator('.sheet-dragging')).toHaveCount(0);
-});
 
 test('dragging across the charge gauge sets the starting charge', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

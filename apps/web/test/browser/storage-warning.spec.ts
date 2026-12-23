@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { closeBook, expect, test } from './unfolded.js';
 
 const warning = 'Storage operation completed, but its writer lock could not be released. Do not retry the operation; stop all writers before manual recovery.';
 
@@ -31,8 +31,9 @@ for (const action of ['save', 'delete'] as const) {
         await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();
       }
       await page.getByRole('button', { name: 'Plan route', exact: true }).click();
+      await closeBook(page);
       const button = page.locator('[data-save]'); await button.click();
-      await expect(button).toHaveText('Saved to your trips'); await expect(button).toBeDisabled();
+      await expect(button).toHaveText('saved!'); await expect(button).toBeDisabled();
       await button.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     } else {
       await page.locator('#trips-button').click();

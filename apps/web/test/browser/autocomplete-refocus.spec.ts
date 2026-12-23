@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('quick refocus keeps place choices open after the old blur timeout', async ({ page }) => {
   await page.route(/^https?:\/\//, async (route) => {

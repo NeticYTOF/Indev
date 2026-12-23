@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test.beforeEach(async ({ page }) => {
   await page.route(/^https?:\/\//, async (route) => {
@@ -90,11 +90,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const list = page.locator('[data-field=origin] .suggestions');
     await from.fill('Town');
     await expect(list.locator('.suggestion-item.is-empty')).toBeVisible();
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(182, 182, 176)');
-    await expect(list).toHaveCSS('background-color', 'rgb(11, 11, 11)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(122, 79, 58)');
+    await expect(page.locator('.search-field.is-open .paper, .search-field.is-open').first()).toBeVisible();
     await list.locator('.suggestion-item.is-empty').hover();
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(182, 182, 176)');
-    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('background-color', 'rgb(30, 30, 30)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('color', 'rgb(122, 79, 58)');
+    await expect(list.locator('.suggestion-item.is-empty')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(list.getByRole('option')).toHaveCount(0);
     await expect(from).toHaveAttribute('aria-expanded', 'true');
     for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) {

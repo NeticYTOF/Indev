@@ -504,32 +504,32 @@ export function buildJourneyBriefingHtml(plan: JourneyBriefingSource): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>IndEV journey briefing — ${html(title)}</title><style>` +
-    `*{box-sizing:border-box}body{font-family:Inter,system-ui,sans-serif;background:#050506;color:#F4F2EE;margin:0;padding:24px;overflow-x:hidden}` +
-    `.journey-briefing{max-width:960px;margin:auto;background:#0E0E10;border:1px solid #34322E;padding:24px}` +
-    `.banner{padding:10px 12px;border:1px solid #F4B951;color:#F4B951;margin-bottom:10px}` +
-    `.banner-synthetic{border-color:#E99455;color:#E99455}` +
-    `h1,h2{color:#F4F2EE}h3,h4{color:#F4F2EE}.hint{color:#B8B4AD;font-size:12px}` +
-    `.trip-export-head{max-width:960px;margin:0 auto 14px;padding:18px;background:#0E0E10;border:1px solid #34322E}` +
-    `.trip-export-head h1{margin:4px 0 8px;font-size:24px;overflow-wrap:anywhere}.eyebrow{color:#D87932;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}` +
+    `*{box-sizing:border-box}body{font-family:'Familjen Grotesk',system-ui,sans-serif;background:#FFF3D9;color:#4A2418;margin:0;padding:24px;overflow-x:hidden}` +
+    `.journey-briefing{max-width:960px;margin:auto;background:#FFFFFF;border:1px solid #E9C48A;padding:24px}` +
+    `.banner{padding:10px 12px;border:1px solid #7A4300;color:#7A4300;margin-bottom:10px}` +
+    `.banner-synthetic{border-color:#7A4300;color:#7A4300}` +
+    `h1,h2{color:#4A2418}h3,h4{color:#4A2418}.hint{color:#7A4F3A;font-size:12px}` +
+    `.trip-export-head{max-width:960px;margin:0 auto 14px;padding:18px;background:#FFFFFF;border:1px solid #E9C48A}` +
+    `.trip-export-head h1{margin:4px 0 8px;font-size:24px;overflow-wrap:anywhere}.eyebrow{color:#17794F;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}` +
     `.trip-maps,.trip-stop-maps{max-width:960px;margin:0 auto 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}` +
-    `.trip-maps h3,.trip-stop-maps h3{margin:0 12px 0 0;font-size:14px}.trip-map-link{display:inline-block;padding:8px 10px;border:1px solid #6A3C1D;background:#25170E;color:#F4B951;text-decoration:none;font-weight:600;overflow-wrap:anywhere}` +
+    `.trip-maps h3,.trip-stop-maps h3{margin:0 12px 0 0;font-size:14px}.trip-map-link{display:inline-block;padding:8px 10px;border:1px solid #17794F;background:#F7E2B8;color:#7A4300;text-decoration:none;font-weight:600;overflow-wrap:anywhere}` +
     `.briefing-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}` +
-    `.briefing-summary div{border:1px solid #34322E;padding:10px}.briefing-summary dt{color:#B8B4AD;font-size:12px}` +
+    `.briefing-summary div{border:1px solid #E9C48A;padding:10px}.briefing-summary dt{color:#7A4F3A;font-size:12px}` +
     `.briefing-summary dd{margin:4px 0 0;font-weight:700}` +
     `.journey-legs,.journey-battery-profile{list-style:none;padding:0;display:grid;gap:8px}` +
-    `.journey-leg,.journey-battery-point{border-bottom:1px solid #34322E;padding:10px 0;min-width:0;overflow-wrap:anywhere}` +
-    `.journey-leg{display:grid;gap:4px}.journey-leg-place{font-weight:700}.journey-leg-distance,.journey-leg-eta{color:#F4B951}` +
+    `.journey-leg,.journey-battery-point{border-bottom:1px solid #E9C48A;padding:10px 0;min-width:0;overflow-wrap:anywhere}` +
+    `.journey-leg{display:grid;gap:4px}.journey-leg-place{font-weight:700}.journey-leg-distance,.journey-leg-eta{color:#7A4300}` +
     `.briefing-battery-value{display:grid;grid-template-columns:54px minmax(0,1fr) max-content;gap:8px;align-items:center;margin-top:6px}` +
     `.briefing-battery-label{white-space:nowrap}.briefing-battery-value strong{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}` +
-    `.briefing-meter{display:block;min-width:0;height:10px;background:#151517;border:1px solid #34322E}` +
-    `.briefing-meter.empty{opacity:.4}.briefing-meter-fill{display:block;height:100%;background:#D87932}` +
+    `.briefing-meter{display:block;min-width:0;height:10px;background:#F7E2B8;border:1px solid #E9C48A}` +
+    `.briefing-meter.empty{opacity:.4}.briefing-meter-fill{display:block;height:100%;background:#17794F}` +
     `.briefing-scroll{max-width:100%;overflow-x:auto}.briefing-itinerary{width:100%;min-width:720px;border-collapse:collapse;font-size:13px}` +
-    `.briefing-itinerary caption{text-align:left;padding:8px 0;color:#B8B4AD}` +
-    `.briefing-itinerary th,.briefing-itinerary td{border:1px solid #34322E;padding:8px;text-align:left;vertical-align:top}` +
+    `.briefing-itinerary caption{text-align:left;padding:8px 0;color:#7A4F3A}` +
+    `.briefing-itinerary th,.briefing-itinerary td{border:1px solid #E9C48A;padding:8px;text-align:left;vertical-align:top}` +
     `.briefing-itinerary td{white-space:nowrap;font-variant-numeric:tabular-nums}` +
     `.briefing-itinerary tbody th{min-width:170px;overflow-wrap:anywhere}` +
-    `.briefing-itinerary tbody th .hint{display:block;margin-top:3px;color:#B8B4AD;font-size:11px;font-weight:400}` +
-    `.briefing-itinerary thead th{color:#F4B951;white-space:nowrap}button{display:none}` +
+    `.briefing-itinerary tbody th .hint{display:block;margin-top:3px;color:#7A4F3A;font-size:11px;font-weight:400}` +
+    `.briefing-itinerary thead th{color:#7A4300;white-space:nowrap}button{display:none}` +
     `@media print{body{background:#fff;color:#111;padding:0;overflow:visible}.journey-briefing,.trip-export-head{border:0;background:#fff;color:#111;padding:0}` +
     `h1,h2{color:#111}.trip-map-link{background:#fff;color:#111;border-color:#888}` +
     `h3,h4,.briefing-summary dd{color:#111}.hint,.briefing-summary dt,.briefing-itinerary caption{color:#444}` +

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { changeTrip, expect, test } from './unfolded.js';
 
 test('deleting the same saved trip allows the displayed plan to be saved again', async ({ page }) => {
   await page.route(/^https?:\/\//, async route => { const host = new URL(route.request().url()).hostname; if (host === 'localhost' || host === '127.0.0.1') await route.continue(); else await route.abort(); });
@@ -24,7 +24,7 @@ test('deleting the same saved trip allows the displayed plan to be saved again',
   const initial = await save.innerText();
   await save.click();
   await expect(save).toBeDisabled();
-  await expect(save).toHaveText('Saved to your trips');
+  await expect(save).toHaveText('saved!');
   await page.locator('#trips-button').click(); await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.locator('.trip-row')).toHaveCount(0);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -58,16 +58,16 @@ test("unrelated or failed DELETE does not reset the saved plan state", async ({ 
   }
   await page.getByRole("button", { name: "Plan route", exact: true }).click();
   const save = page.locator("[data-save]");
-  await save.click(); await expect(save).toHaveText("Saved to your trips"); await expect(save).toBeDisabled();
+  await save.click(); await expect(save).toHaveText("saved!"); await expect(save).toBeDisabled();
   await page.locator("#trips-button").click(); await expect(page.locator(".trip-row")).toHaveCount(2);
   await page.locator(".trip-row").filter({ hasText: "Saved B" }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(() => deletes["unrelated-b"]).toBe(1); await expect(page.locator(".trip-row")).toHaveCount(1);
-  await expect(save).toHaveText("Saved to your trips"); await expect(save).toBeDisabled();
+  await expect(save).toHaveText("saved!"); await expect(save).toBeDisabled();
   const savedId = String(saved.current?.id ?? "");
   await page.locator(".trip-row").filter({ hasText: "Saved A" }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(() => deletes[savedId]).toBe(1);
   await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
-  await expect(page.locator(".trip-row")).toHaveCount(1); await expect(save).toHaveText("Saved to your trips"); await expect(save).toBeDisabled();
+  await expect(page.locator(".trip-row")).toHaveCount(1); await expect(save).toHaveText("saved!"); await expect(save).toBeDisabled();
 });
 
 test("late DELETE of an old saved trip does not mutate a newer plan result", async ({ page }) => {
@@ -83,21 +83,22 @@ test("late DELETE of an old saved trip does not mutate a newer plan result", asy
   for (const name of ["From", "To"]) { await page.getByRole("combobox", { name, exact: true }).fill("Delhi"); await page.locator(".suggestions:not(.hidden) .suggestion-item").first().click(); }
   await page.getByRole("button", { name: "Plan route", exact: true }).click();
   const save = page.locator("[data-save]");
-  await expect(save).toHaveText("Trip is not saved yet — click to save");
-  await save.click(); await expect(save).toHaveText("Saved to your trips");
+  await expect(save).toHaveText("save it");
+  await save.click(); await expect(save).toHaveText("saved!");
   const oldButton = (await save.elementHandle())!;
   await page.locator("#trips-button").click(); await page.locator(".trip-row").filter({ hasText: "Fixture" }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(() => deleteA).toBe(1);
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  await changeTrip(page);
   await page.getByRole("button", { name: "Plan route", exact: true }).click(); await expect.poll(() => planCalls).toBe(2);
-  const currentSave = page.locator("[data-save]"); await expect(currentSave).toHaveText("Trip is not saved yet — click to save");
-  await currentSave.click(); await expect(currentSave).toHaveText("Saved to your trips");
+  const currentSave = page.locator("[data-save]"); await expect(currentSave).toHaveText("save it");
+  await currentSave.click(); await expect(currentSave).toHaveText("saved!");
   const facts = await page.locator(".plan-results").innerText(), stamp = await currentSave.getAttribute("data-saved-trip-id");
   expect(stamp).toBe(planB.id); expect(stamp).not.toBe(planA.id);
   const getsBefore = getCount, refreshed = page.waitForResponse(r => r.url().endsWith("/api/trips") && r.request().method() === "GET"); release();
   expect((await (await refreshed).json()).trips.map((t: { id: string }) => t.id)).toEqual([planB.id]);
   expect(await page.locator(".plan-results").innerText()).toBe(facts);
-  await expect(currentSave).toBeDisabled(); await expect(currentSave).toHaveText("Saved to your trips");
+  await expect(currentSave).toBeDisabled(); await expect(currentSave).toHaveText("saved!");
   expect(await currentSave.getAttribute("data-saved-trip-id")).toBe(planB.id);
   expect(await oldButton.evaluate(el => el.isConnected)).toBe(false);
   expect(getCount).toBe(getsBefore + 1);

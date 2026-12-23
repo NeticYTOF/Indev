@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 import type { Page } from '@playwright/test';
 
 async function pickRoute(page: Page): Promise<void> {
@@ -36,27 +36,25 @@ test(`completed synthetic plan remains usable without map style at ${viewport.wi
 });
 }
 
-test('latest queued route draws once when the delayed local style becomes ready', async ({ page }) => {
+test('a trip draws before the world arrives, and only the latest one stays', async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('https://tiles.openfreemap.org/styles/dark', async (route) => {
+  await page.route('https://tiles.openfreemap.org/planet', async (route) => {
     await held;
-    await route.fulfill({ json: { version: 8, sources: {}, layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#101827' } },
-    ] } });
+    await route.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/none/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14 } });
   });
   await page.goto('/');
   await pickRoute(page);
   await plan(page);
-  await expect(page.locator('.pin-origin')).toHaveCount(0);
+  await expect(page.locator('.pin-origin')).toHaveAttribute('aria-label', /Delhi/);
+  await page.locator('[data-change]').click();
   await page.getByRole('button', { name: 'Swap origin and destination', exact: true }).click();
   await plan(page);
   release();
   await expect(page.locator('.pin-origin')).toHaveCount(1);
   await expect(page.locator('.pin-origin')).toHaveAttribute('aria-label', /Jaipur/);
+  await expect(page.locator('.pin-destination')).toHaveCount(1);
   await expect(page.locator('.pin-destination')).toHaveAttribute('aria-label', /Delhi/);
   await expect(page.locator('.error-box')).toBeHidden();
-  // Let the route framing animation finish before pixel evidence.
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: test.info().outputPath('delayed-style-latest-route.png') });
+  await page.screenshot({ path: test.info().outputPath('latest-route.png') });
 });

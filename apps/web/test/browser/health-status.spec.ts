@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('a failed health check does not claim the whole responding server is offline', async ({ page }) => {
   await page.route(/^https?:\/\//, async (route) => {
@@ -10,7 +10,6 @@ test('a failed health check does not claim the whole responding server is offlin
   await page.goto('/');
   await expect(page.locator('.server-offline')).toContainText('Server status unavailable');
   await expect(page.locator('#toast-root')).toContainText('Server status unavailable');
-  await expect(page.locator('#health-badge')).toBeHidden();
   for (const [name, query] of [['From', 'Delhi'], ['To', 'Jaipur']]) {
     await page.getByRole('combobox', { name, exact: true }).fill(query!);
     await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();

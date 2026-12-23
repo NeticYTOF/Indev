@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 const fetchedAt = '2025-02-03T10:15:00Z';
 for (const saved of [false, true]) {

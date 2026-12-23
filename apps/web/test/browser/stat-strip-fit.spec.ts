@@ -1,5 +1,5 @@
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 /**
  * A six-stop plan shows long totals ("1 h 40 min", "Rs. 2,500"). The strip is

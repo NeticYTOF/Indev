@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 // These walk several widths and a full plan flow each, which is over the 30s
 // default once the suite runs with parallel workers.
@@ -86,7 +86,7 @@ test('an unbroken station name wraps instead of clipping at 390 and 1000', async
 
     const sheetTitle = await boxFit(page, '.ss-title');
     expect(sheetTitle, `the stop sheet title exists at ${width}px`).not.toBeNull();
-    expect(sheetTitle!.text).toBe(unbroken);
+    expect(sheetTitle!.text).toBe(`1. ${unbroken}`);
     expect(sheetTitle!.scrollWidth, `the stop sheet title wraps inside its box at ${width}px`).toBeLessThanOrEqual(sheetTitle!.clientWidth + 1);
 
     await page.keyboard.press('Escape');

@@ -2,7 +2,6 @@
  * Saved trips drawer: list, load (redraws route), delete.
  * Saved trips hold minimal station references; opening one draws the saved
  * geometry and lets each stop revalidate live via the station endpoint.
- * Night Drive markup; all flows unchanged.
  */
 import * as maplibregl from 'maplibre-gl';
 import type { SavedTrip } from '@indeev/core';
@@ -10,12 +9,17 @@ import { api } from './api.js';
 import { el, escapeHtml } from './planner.js';
 import { clearTrip, drawTrip } from './map.js';
 import { formatLegKm, tripLegs } from './leg-distance.js';
+import { coverRoad } from './panels.js';
 import { stopDetailsMapOptions, wireStopDetailButtons, type StopDetailsTrip } from './stop-details.js';
 import {
   downloadJourneyBriefing,
   journeySourceFromSavedTrip,
   renderJourneyBriefingMarkup,
 } from './journey-briefing.js';
+import { buildBook, toggleBook, tripSentence } from './book.js';
+import { driveProfile } from './drive-profile.js';
+import { placeArt } from './pixel/art.js';
+import { mountChargeChart, type ChargeChartSource } from './ui/charge-chart.js';
 import { toast } from './toast.js';
 import { buildReturnRouteDraft, buildSavedRouteDraft } from './saved-route.js';
 import type { SavedRouteDraft } from './saved-route.js';
@@ -23,7 +27,7 @@ import { renderStationEvidencePanel, wireStationEvidence } from './station-evide
 import { safeStationId } from './station-evidence.js';
 import { markTripDeleted } from './plan-panel.js';
 import { storageWarningText, storageWarningElement } from './storage-warning.js';
-import { formatDuration } from './format.js';
+import { formatDuration, placeLettering } from './format.js';
 import { savedRouteGeometry } from './safe-url.js';
 import { buildTripComparison } from './trip-compare.js';
 import { clearTripComparisonView, renderTripComparisonWorkspace } from './trip-compare-view.js';
@@ -45,6 +49,7 @@ import {
 export function hideTripsDrawer(drawer: HTMLElement): void {
   const focusInside = drawer.contains(document.activeElement);
   drawer.classList.add('hidden');
+  coverRoad();
   document.getElementById('trips-button')?.setAttribute('aria-expanded', 'false');
   if (focusInside) {
     document.getElementById('trips-button')?.focus();
@@ -191,12 +196,12 @@ export function renderTripsDrawer(
   const head = el(`
     <div class="drawer-head">
       <div>
-        <h2>Saved trips</h2>
+        <h2 aria-label="Saved trips">my trips</h2>
         <p id="compare-selection-status" class="compare-selection-status" role="status" aria-live="polite">Select two trips to compare.</p>
       </div>
       <div class="drawer-head-actions">
         <button type="button" class="btn btn-ghost btn-compact" data-variant="outline" data-size="sm" data-compare-selected aria-describedby="compare-selection-status" disabled>Compare selected (0/2)</button>
-        <button type="button" class="btn btn-ghost btn-compact" data-variant="outline" data-size="sm" data-close>Close</button>
+        <button type="button" class="x" data-close aria-label="Close">x</button>
       </div>
     </div>
   `);
@@ -206,7 +211,7 @@ export function renderTripsDrawer(
   });
 
   const controls = el(`
-    <div class="trip-list-controls">
+    <details class="trip-list-controls"${tripDrawerSession.query || tripDrawerSession.sort !== 'newest' || tripDrawerSession.source !== 'all' || tripDrawerSession.status !== 'all' ? ' open' : ''}><summary>find, sort and compare</summary><div class="trip-controls-grid">
       <label class="trip-search-label" for="trip-search">Search saved trips</label>
       <input id="trip-search" class="input trip-search" type="search" autocomplete="off" placeholder="Name, origin or destination" data-trip-search disabled>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-search-clear disabled>Clear search</button>
@@ -231,8 +236,9 @@ export function renderTripsDrawer(
         <option value="unknown">Unknown</option>
       </select>
       <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-trip-filters-clear disabled>Clear all filters</button>
+      </div>
       <p class="trip-list-result-count" data-trip-result-count role="status" aria-live="polite"></p>
-    </div>
+    </details>
   `);
   drawer.appendChild(controls);
   const list = el('<div class="trip-list"></div>');
@@ -384,6 +390,7 @@ export function renderTripsDrawer(
     const returnToDrawer = (): void => {
       clearTripComparisonView();
       drawer.classList.remove('hidden');
+      coverRoad();
       document.getElementById('trips-button')?.setAttribute('aria-expanded', 'true');
       const compare = head.querySelector<HTMLButtonElement>('[data-compare-selected]');
       const fallback = list.querySelector<HTMLButtonElement>('[data-compare-toggle]')
@@ -427,7 +434,9 @@ export function renderTripsDrawer(
       else root.focus();
     };
     drawer.classList.add('hidden');
+    coverRoad();
     document.getElementById('trips-button')?.setAttribute('aria-expanded', 'false');
+    clearTrip(map);
     drawComparison();
   });
 
@@ -496,7 +505,7 @@ function renderTripRow(
   const totals = record(raw.totals) ?? {} as SavedTrip['totals'];
   const row = el(`
     <div class="trip-row">
-      <div class="trip-main">
+      <button type="button" class="trip-main" data-open aria-label="Open">
         <span class="trip-name">${safeText(raw.name)}</span>
         <span class="trip-sub">
           ${safeText(record(raw.origin)?.label)} → ${safeText(record(raw.destination)?.label)}
@@ -506,22 +515,38 @@ function renderTripRow(
           ${raw.source === 'synthetic' ? '· <span class="synthetic-note">mock</span>' : raw.source !== 'live' ? '· <span class="unknown-note">source unknown</span>' : ''}
           ${raw.status === 'degraded' ? '· <span class="degraded-note">partial coverage</span>' : raw.status !== 'ok' ? '· <span class="unknown-note">status unknown</span>' : ''}
         </span>
-      </div>
-      <div class="trip-actions">
+      </button>
+      <details class="trip-more"><summary aria-label="More for this trip">more</summary><div class="trip-actions">
         <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-compare-toggle data-compare-index="${index}" aria-pressed="${selected}">${selected ? 'Remove from comparison' : 'Select to compare'}</button>
-        <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-open>Open</button>
         <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-return title="Load swapped endpoints as a new return-direction plan">Return trip</button>
         <button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-edit>Edit route</button>
         <button type="button" class="btn btn-compact btn-danger-ghost" data-variant="destructive" data-size="sm" data-delete>Delete</button>
-      </div>
+      </div></details>
     </div>
   `);
+  // The landmark of each end, like on the map.
+  const picture = (place: unknown): HTMLCanvasElement | null => {
+    const at = coordinate(place);
+    if (!at) return null;
+    const label = record(place)?.label;
+    const art = placeArt({ ...at, label: typeof label === 'string' ? label : '' });
+    const canvas = document.createElement('canvas');
+    canvas.width = art.width;
+    canvas.height = art.height;
+    canvas.getContext('2d')?.drawImage(art.canvas(), 0, 0);
+    return canvas;
+  };
+  const main = row.querySelector('.trip-main') as HTMLElement;
+  const [from, to] = [picture(raw.origin), picture(raw.destination)];
+  if (from) main.prepend(from);
+  if (to) main.append(to);
 
   row.querySelector('[data-compare-toggle]')?.addEventListener('click', () => onCompareToggle(index));
 
   row.querySelector('[data-open]')?.addEventListener('click', () => {
     clearTripComparisonView();
     drawer.classList.add('hidden'); // hide directly: focus lands on the
+    coverRoad();
     document.getElementById('trips-button')?.setAttribute('aria-expanded', 'false');
     // trip summary below, not on the drawer's owner control
     openSavedTrip(trip, map, loadSavedRoute);
@@ -583,6 +608,14 @@ function renderTripRow(
   return row;
 }
 
+/** The saved facts in the plan's own shape, for the drive and the chart. */
+function savedAsPlan(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    stops: Array.isArray(raw.stations) ? raw.stations.map((s) => ({ ...(record(s) ?? {}), station: { name: record(s)?.name } })) : null,
+  };
+}
+
 /** Draw a saved trip on the map (refs only) and show a ref-based summary. */
 function openSavedTrip(
   trip: SavedTrip,
@@ -601,7 +634,12 @@ function openSavedTrip(
     cardSelector: '.saved-stop',
   } : null;
   if (mapTrip) {
-    drawTrip(map, mapTrip, detailsTrip ? stopDetailsMapOptions(map, detailsTrip) : {});
+    drawTrip(map, mapTrip, {
+      ...(detailsTrip ? stopDetailsMapOptions(map, detailsTrip) : {}),
+      drive: driveProfile(savedAsPlan(savedRaw)),
+      km: safeNumber(savedRaw.routeDistanceKm),
+      car: typeof record(savedRaw.vehicle)?.catalogId === 'string' ? record(savedRaw.vehicle)?.catalogId as string : 'custom',
+    });
   } else if (map && typeof (map as unknown as Record<string, unknown>).getSource === 'function') {
     // Never leave an earlier live plan drawn under a saved-trip summary, and
     // never draw a filtered or reconstructed version of this saved route.
@@ -609,11 +647,7 @@ function openSavedTrip(
   }
   const panel = document.getElementById('planner-panel') as HTMLElement;
   renderSavedSummary(panel, trip, loadSavedRoute, mapTrip == null, detailsTrip ? { map, trip: detailsTrip } : null);
-  if (window.innerWidth <= 720) {
-    panel.classList.add('open');
-    document.getElementById('sheet-open')?.setAttribute('aria-expanded', 'true');
-    document.getElementById('sheet-open')?.classList.add('hidden');
-  }
+  panel.classList.remove('is-editing');
   // The button that opened this trip vanished with the drawer - land
   // focus on the attention target (the freshly rendered summary) instead
   // of letting it fall to <body>. After the sheet opens, so the target is
@@ -654,23 +688,19 @@ function renderSavedSummary(
   const createdAt = typeof raw.createdAt === 'string' && Number.isFinite(Date.parse(raw.createdAt))
     ? escapeHtml(new Date(raw.createdAt).toLocaleString('en-IN'))
     : 'Unknown';
-  results.innerHTML = `
+  const page = document.createElement('div');
+  page.innerHTML = `
     <div class="banners">
       ${raw.source === 'synthetic' ? '<div class="banner banner-synthetic">Mock plan — not live charger data.</div>' : ''}
       ${raw.status === 'degraded' ? '<div class="banner banner-warn">This plan was saved with partial charger coverage.</div>' : ''}
       ${mapOmitted ? '<div class="banner banner-warn">Saved route geometry or stop coordinates were invalid or unavailable; no map route was drawn. The saved trip was not changed.</div>' : ''}
       ${stationsKnown ? '' : '<div class="banner banner-warn">Stored stop list is Unknown — this saved trip\'s itinerary is incomplete.</div>'}
-      <div class="banner banner-soft">
-        Saved on ${createdAt}.
-        Charger status is never stored — station cards below fetch current
-        details on request (mock data is labelled as such).
-      </div>
     </div>
     <div class="plan-head">
       <div class="plan-route">
         <span class="origin">${safeText(origin.label)}</span>
         <span class="arrow">→</span>
-        <span class="destination">${safeText(destination.label)}</span>
+        <span class="destination">${placeLettering(safeText(destination.label))}</span>
       </div>
       <div class="plan-vehicle">
         ${safeText(vehicle.label)} · your real-world range ${safeNumber(vehicle.realWorldRangeKm) != null ? `${safeInteger(vehicle.realWorldRangeKm)} km` : 'Unknown'} · ${safeNumber(vehicle.claimedRangeKm) != null ? `${safeInteger(vehicle.claimedRangeKm)} km claimed` : 'claim Unknown'}
@@ -686,11 +716,17 @@ function renderSavedSummary(
       <div class="strip-cell accent"><span class="strip-num">${safeSocText(totals.finalSocPct)}<span class="unit">%</span></span><span class="strip-label">Arrival charge</span></div>
       <div class="strip-cell"><span class="strip-num">${escapeHtml(formatDuration(safeNumber(totals.chargeTimeMin)))}</span><span class="strip-label">Charging time</span></div>
     </div>
+    <div class="trip-buttons">
+      <button type="button" class="b" data-return-saved aria-label="Plan return trip">and back</button>
+      <button type="button" class="b" data-edit-saved aria-label="Edit route">change it</button>
+    </div>
     <div class="plan-actions saved-briefing-actions">
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-return-saved>Plan return trip</button>
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-edit-saved>Edit route</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-itinerary-export>Journey itinerary (HTML)</button>
       <button type="button" class="btn btn-ghost" data-variant="outline" data-print>Print itinerary</button>
+    </div>
+    <div class="banner banner-soft saved-when">
+      Saved on ${createdAt}. Charger status is never stored — station cards below fetch current
+      details on request (mock data is labelled as such).
     </div>
     <div class="stops saved-stops">
       ${stations
@@ -734,6 +770,27 @@ function renderSavedSummary(
         .join('')}
     </div>
   `;
+  const part = (selector: string): HTMLElement[] => {
+    const node = page.querySelector<HTMLElement>(selector);
+    return node ? [node] : [];
+  };
+  const source = journeySourceFromSavedTrip(trip);
+  const chart = document.createElement('section');
+  chart.setAttribute('aria-label', 'Battery along the route');
+  const charted = mountChargeChart(chart, savedAsPlan(raw) as ChargeChartSource);
+  const sum = el(tripSentence({
+    totalMin: safeNumber(totals.totalTimeMin), km: safeNumber(raw.routeDistanceKm), stops: stationsKnown ? stations.length : null,
+    cost: safeNumber(totals.estPriceInr), finalSoc: safeNumber(totals.finalSocPct),
+  }));
+  results.classList.remove('has-open-book');
+  results.replaceChildren(...part('.banners'), sum, ...part('.trip-buttons'), buildBook([
+    { key: 'trip', tab: 'the trip', parts: [...part('.plan-head'), ...part('.trip-strip'), ...part('.saved-when')] },
+    { key: 'stops', tab: 'stops', parts: part('.saved-stops') },
+    { key: 'battery', tab: 'battery', parts: charted ? [chart] : [] },
+    { key: 'table', tab: 'timetable', parts: [el(renderJourneyBriefingMarkup(source))] },
+    { key: 'take', tab: 'take it with you', parts: part('.plan-actions') },
+  ]));
+  sum.querySelector('.open-book')?.addEventListener('click', () => toggleBook(results as HTMLElement));
   if (details) wireStopDetailButtons(details.map, details.trip, '.saved-stop [data-saved-stop-details]');
 
   results.querySelector('[data-return-saved]')?.addEventListener('click', () => {
@@ -747,9 +804,6 @@ function renderSavedSummary(
     loadSavedRoute(buildSavedRouteDraft(trip));
   });
 
-  const source = journeySourceFromSavedTrip(trip);
-  const briefing = el(renderJourneyBriefingMarkup(source));
-  results.querySelector('.saved-stops')?.before(briefing);
   results.querySelector('[data-itinerary-export]')?.addEventListener('click', () => {
     try {
       downloadJourneyBriefing(source);

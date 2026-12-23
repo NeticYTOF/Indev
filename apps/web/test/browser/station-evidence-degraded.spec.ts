@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './unfolded.js';
 
 test('successful zero-stop plan discloses incomplete station evidence without claiming failed samples', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });

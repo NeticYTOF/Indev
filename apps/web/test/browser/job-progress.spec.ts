@@ -3,7 +3,7 @@
  * cancel confirmation, failed cancel, and restart loss. Fixtures serve
  * sequential statuses over the job endpoints; no sync AI shortcut.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { emptyWorld, expect, openExtras, test, type Page } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const origin = { label: 'Delhi', lat: 28.6139, lon: 77.209 };
@@ -37,9 +37,7 @@ async function wired(page: Page) {
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
   await page.route('**/api/health', (route) => route.fulfill({
     json: { ok: true, mock: false, ai: true, chargersSeen: 0 },
   }));
@@ -60,6 +58,7 @@ async function submitAi(page: Page) {
     await page.getByRole('combobox', { name, exact: true }).fill(query!);
     await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();
   }
+  await openExtras(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
 }
 
@@ -138,7 +137,7 @@ test('restart loss is reported and never auto-retried', async ({ page }) => {
   });
   await submitAi(page);
   await expect(page.locator('.error-box')).toContainText('no longer available', { timeout: 10_000 });
-  await expect(page.getByRole('button', { name: 'Plan with AI', exact: true })).toBeEnabled();
+  await expect(page.locator('[data-ai-plan]')).toBeEnabled();
   await page.waitForTimeout(2500);
   expect(starts).toBe(1);
 });
@@ -150,7 +149,7 @@ test('unconfirmed run keeps the start guard closed', async ({ page }) => {
     statusShouldFail: true,
   });
   await submitAi(page);
-  const aiButton = page.getByRole('button', { name: 'Plan with AI', exact: true });
+  const aiButton = page.locator('[data-ai-plan]');
   await expect(page.locator('.error-box')).toContainText('no confirmed terminal state', { timeout: 10_000 });
   await expect(aiButton).toBeDisabled();
   await expect(page.locator('.planner-form')).toHaveAttribute('aria-busy', 'true');

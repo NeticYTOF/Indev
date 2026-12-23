@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { closeBook, emptyWorld, expect, test } from './unfolded.js';
 
 
 async function blockOutside(page: import('@playwright/test').Page) {
@@ -37,7 +37,8 @@ test('invalid review counts remain unknown in plan and both revalidation views',
   await page.locator('[data-refresh]').first().click();
   await expect(first.locator('.revalidate-box')).toContainText('unknown reviews');
   await expect(page.locator('[data-review-proof]')).toHaveCount(0);
-  await page.locator('[data-save]').click(); await expect(page.locator('[data-save]')).toHaveText('Saved to your trips');
+  await closeBook(page);
+  await page.locator('[data-save]').click(); await expect(page.locator('[data-save]')).toHaveText('saved!');
   await page.locator('#trips-button').click(); await page.getByRole('button', { name: 'Open', exact: true }).first().click();
   await page.getByRole('button', { name: 'Fetch current details', exact: true }).first().click();
   const box = page.locator('.saved-stop').first().locator('.revalidate-box');
@@ -137,9 +138,7 @@ test('invalid saved geometry is omitted whole and never trimmed into a route', a
 
 test('valid saved [lat, lon] tuple geometry draws the route while a missing stop list stays Unknown', async ({ page }) => {
   await blockOutside(page);
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
   const trip = {
     id: 'tuple-geometry', name: 'Tuple geometry', createdAt: '2026-01-01T00:00:00.000Z',
     source: 'live', status: 'ok',

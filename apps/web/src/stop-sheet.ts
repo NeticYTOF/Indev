@@ -13,6 +13,7 @@
 import { formatDateTime, formatDuration, formatEta, formatInr, formatTariff, lastUsedLabel } from './format.js';
 import { formatLegKm, tripLegs, type LegInfo } from './leg-distance.js';
 import { safeHttpUrl, stationDirectionsUrl } from './safe-url.js';
+import { openBookAt } from './book.js';
 import { renderFetchedStationEvidence } from './station-evidence-panel.js';
 import {
   normalizeFetchedStationResponse, normalizePlannedStation, plugHealthLabel, safeStationId,
@@ -144,6 +145,15 @@ function legLine(leg: LegInfo | null, direction: 'in' | 'out'): string {
     `<span class="ss-leg-label">${label}</span></div>`;
 }
 
+/** Every plug at the station in a few words. */
+function stationPlugs(chargers: StationChargerEvidence[]): string {
+  if (chargers.length === 0 || chargers.some((c) => c.connectorsMissing)) return 'Unknown';
+  return plugSummary({ ...(chargers[0] as StationChargerEvidence), connectors: chargers.flatMap((c) => c.connectors) }).split(' · ').join(', ');
+}
+
+/** Stays open from stop to stop once someone has asked for everything. */
+let showAll = false;
+
 export function renderStopSheetMarkup(entry: StopSheetEntry): string {
   const stop = record(entry.stop) ?? {};
   const s = stationOf(entry);
@@ -166,15 +176,30 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
     ? renderChargerList(s, selectedId)
     : '<p class="charger-list-empty">This saved trip stores planned charging facts, not a charger list. Check live status to see chargers.</p>';
 
+  const arrive = num(stop.arriveSocPct, 0, 100);
+  const leave = num(stop.leaveSocPct, 0, 100);
+  const minutes = num(stop.chargeTimeMin);
+  const cells = Array.from({ length: 10 }, (_, i) => `<i class="${leave != null && leave > i * 10 + 4 ? 'on' : ''}"></i>`).join('');
+  const plugs = entry.source === 'plan' && Array.isArray(s.chargers) ? stationPlugs(normalizePlannedStation(s).chargers) : 'tap below to check';
+
   return `<header class="ss-head">` +
     `<div class="ss-kicker"><span class="ss-step">Stop ${entry.index + 1} of ${entry.total}</span>` +
     `${entry.source === 'plan' ? `<span class="stop-brand brand-${brand}">${escapeHtml(brandLabel)}</span>` : ''}` +
     `${s.synthetic === true ? '<span class="chip chip-synthetic">Mock</span>' : ''}` +
     `</div>` +
-    `<h2 class="ss-title" id="stop-sheet-title" tabindex="-1">${escapeHtml(name)}</h2>` +
-    `<button type="button" class="ss-close" data-ss-close aria-label="Close charger details"><span aria-hidden="true"></span></button>` +
+    `<h2 class="ss-title" id="stop-sheet-title" tabindex="-1">${entry.index + 1}. ${escapeHtml(name)}</h2>` +
+    `<button type="button" class="ss-close" data-ss-close aria-label="Close charger details">x</button>` +
     `</header>` +
     `<div class="ss-scroll">` +
+    `<dl class="ss-quick"><dt>get here with</dt><dd>${arrive == null ? 'Unknown' : `${Math.round(arrive)}%`}</dd>` +
+    `<dt>leave with</dt><dd>${leave == null ? 'Unknown' : `${Math.round(leave)}%`}</dd></dl>` +
+    `<div class="cells" data-tone="${leave == null ? 'none' : leave > 50 ? 'high' : leave > 20 ? 'mid' : 'low'}" aria-hidden="true">${cells}</div>` +
+    `<dl class="ss-quick"><dt>chill for</dt><dd>${escapeHtml(formatDuration(minutes))}</dd>` +
+    `<dt>costs about</dt><dd>${escapeHtml(price == null ? 'Unknown' : formatInr(price).replace('Rs. ', '₹'))}</dd>` +
+    `<dt>you get here after</dt><dd>${escapeHtml(formatDuration(num(stop.arrivalEtaMin)))}</dd>` +
+    `<dt>plugs</dt><dd>${escapeHtml(plugs)}</dd></dl>` +
+    (minutes == null ? '' : `<p class="ss-chai">${minutes < 15 ? 'enough time to stretch your legs.' : minutes < 40 ? 'enough time for a chai and a samosa.' : 'enough time for a proper meal.'}</p>`) +
+    `<details class="ss-more"${showAll ? ' open' : ''}><summary>everything about this stop</summary>` +
     `<section class="ss-section ss-legs" aria-label="Distances">` +
     legLine(entry.legIn, 'in') +
     `<div class="ss-leg-node" aria-hidden="true"><span>${entry.index + 1}</span></div>` +
@@ -209,7 +234,6 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
     `<section class="ss-section ss-live" aria-label="Live status">` +
     `<div class="ss-live-status" data-ss-live-status role="status" aria-live="polite">Live status not requested. Opening this sheet never fetches.</div>` +
     `<div class="ss-live-result" data-ss-live-result></div></section>` +
-    `</div>` +
     `<footer class="ss-actions">` +
     `<div class="ss-nav">` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-prev aria-label="Previous stop"${entry.index === 0 ? ' disabled' : ''}>‹</button>` +
@@ -219,7 +243,7 @@ export function renderStopSheetMarkup(entry: StopSheetEntry): string {
     `${page ? `<a class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" href="${escapeHtml(page)}" target="_blank" rel="noreferrer">Station page</a>` : ''}` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-fetch${stationId == null ? ' disabled aria-label="Fetch live status unavailable — station id Unknown"' : ''}>Check live status</button>` +
     `<button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-ss-show>Show in list</button>` +
-    `</footer>`;
+    `</footer></details></div>`;
 }
 
 export interface StopSheetContext {
@@ -245,7 +269,7 @@ let generation = 0;
 function ensureSheet(): HTMLElement {
   if (sheet && sheet.isConnected) return sheet;
   sheet = document.createElement('aside');
-  sheet.className = 'stop-sheet';
+  sheet.className = 'stop-sheet paper';
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-modal', 'false');
   sheet.setAttribute('aria-labelledby', 'stop-sheet-title');
@@ -305,12 +329,14 @@ function render(index: number, direction: 'open' | 'next' | 'prev'): void {
 }
 
 function wire(root: HTMLElement, index: number): void {
+  root.querySelector('.ss-more')?.addEventListener('toggle', (e) => { showAll = (e.target as HTMLDetailsElement).open; });
   root.querySelector('[data-ss-close]')?.addEventListener('click', () => closeStopSheet());
   root.querySelector('[data-ss-prev]')?.addEventListener('click', () => step(-1));
   root.querySelector('[data-ss-next]')?.addEventListener('click', () => step(1));
   root.querySelector('[data-ss-show]')?.addEventListener('click', () => {
     const card = context?.cardFor?.(index);
     if (!card) return;
+    openBookAt(card);
     card.scrollIntoView({ behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth', block: 'center' });
     highlightCard(index, true);
   });
@@ -367,7 +393,7 @@ function renderLiveChargers(chargers: StationChargerEvidence[]): string {
 /** Open the sheet for one stop of a trip. */
 export function openStopSheet(ctx: StopSheetContext, index: number, opener?: HTMLElement | null): void {
   if (index < 0 || index >= ctx.stops.length) return;
-  const wasOpen = sheet != null && !sheet.hidden;
+  const wasOpen = isStopSheetOpen();
   if (!wasOpen) {
     const active = document.activeElement;
     returnFocus = opener ?? (active instanceof HTMLElement && active !== document.body ? active : null);

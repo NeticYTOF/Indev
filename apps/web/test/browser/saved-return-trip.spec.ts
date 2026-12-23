@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyWorld, expect, test } from './unfolded.js';
 
 function savedTrip(id: string, name: string, origin: string, destination: string, createdAt: string) {
   return {
@@ -74,9 +74,7 @@ test('saved summary Return clears the forward map and results before review', as
     if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') await route.continue();
     else await route.abort();
   });
-  await page.route('https://tiles.openfreemap.org/styles/dark', (route) => route.fulfill({
-    json: { version: 8, sources: {}, layers: [{ id: 'background', type: 'background' }] },
-  }));
+  await emptyWorld(page);
   const unexpected: string[] = [];
   for (const path of ['**/api/plan', '**/api/ai/plan', '**/api/jobs/plan*', '**/api/geocode*', '**/api/stations/*']) {
     await page.route(path, (route) => {

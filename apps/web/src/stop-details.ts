@@ -44,7 +44,7 @@ export function stopDetailsContext(map: maplibregl.Map, trip: StopDetailsTrip): 
     onActive: (index) => setActiveStop(map, index),
     onReveal: (index) => {
       const at = coordinate(trip.stops[index], trip.source);
-      if (at) revealStop(map, at);
+      if (at) revealStop(map, at, index);
     },
     cardFor: (index) => {
       const cards = trip.cards()?.querySelectorAll<HTMLElement>(trip.cardSelector);

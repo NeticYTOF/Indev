@@ -1,9 +1,7 @@
 /**
- * Plan results: honest banners (degraded / synthetic / warnings), hero
- * trip strip, and the charging-stop timeline: numbered rail nodes, per-stop
- * battery in/out with charge between, tariff price, times, rating/reviews,
- * last-used, reliability (unavailable), uncertainty chips, fetched-at
- * freshness, Google Maps directions link.
+ * A finished plan. The roadside shows the short version: how long, how far,
+ * how many charges, what it costs and what is left at the end. The trip book
+ * holds everything else: every stop, charger, price, warning and reason.
  */
 import * as maplibregl from 'maplibre-gl';
 import type { TripPlan } from '@indeev/core';
@@ -14,14 +12,17 @@ import { downloadJourneyBriefing, renderJourneyBriefingMarkup } from './journey-
 import { renderStationEvidencePanel, wireStationEvidence } from './station-evidence-panel.js';
 import { safeStationId } from './station-evidence.js';
 import { connectorSlug } from '@indeev/core/plug-classifier';
+import { buildBook, tripSentence } from './book.js';
 import { toast } from './toast.js';
 import { storageWarningText, storageWarningElement } from './storage-warning.js';
-import { formatReviewCount, formatDuration, formatEta, formatInr, lastUsedLabel, formatDateTime, formatTariff } from './format.js';
+import { formatReviewCount, formatDuration, formatEta, formatInr, lastUsedLabel, formatDateTime, formatTariff, placeLettering } from './format.js';
 import { safeHttpUrl, stationDirectionsUrl, routeDirectionsLinks } from './safe-url.js';
 import { renderDecisionExplanation, type DecisionConstraints } from './decision-explanation.js';
 import { renderWarningGroupsMarkup } from './warning-presentation.js';
 import { formatLegKm, tripLegs, type LegInfo } from './leg-distance.js';
-import { renderChargerList } from './stop-sheet.js';
+import { closeStopSheet, renderChargerList } from './stop-sheet.js';
+import { setTripAside } from './map.js';
+import { toggleBook } from './book.js';
 import { mountChargeChart, type ChargeChartSource } from './ui/charge-chart.js';
 
 export function renderPlanPanel(
@@ -37,7 +38,6 @@ export function renderPlanPanel(
     panel.appendChild(results);
   }
   results.innerHTML = '';
-  void map;
   const raw = record(plan) ?? {};
   const rawWarnings = raw.warnings;
   const warnings = Array.isArray(rawWarnings) ? rawWarnings : [];
@@ -61,15 +61,16 @@ export function renderPlanPanel(
   if (raw.status === 'degraded') {
     banners.appendChild(el('<div class="banner banner-warn">Coverage incomplete: some route samples or station evidence could not be verified. Treat charger coverage as partial.</div>'));
   }
-  if (warningsUnavailable) {
-    banners.appendChild(el('<div class="banner banner-warn">Plan warnings are unavailable.</div>'));
-  }
   if (!stopsKnown) {
     banners.appendChild(el('<div class="banner banner-warn">Charging stop list is Unknown — the itinerary is incomplete; no zero-stop conclusion is implied.</div>'));
   }
-  const warningMarkup = renderWarningGroupsMarkup(warnings);
-  if (warningMarkup) banners.appendChild(el(warningMarkup));
   if (banners.childElementCount > 0) results.appendChild(banners);
+  const headsUp = el('<div class="book-warnings"></div>');
+  if (warningsUnavailable) {
+    headsUp.appendChild(el('<div class="banner banner-warn">Plan warnings are unavailable.</div>'));
+  }
+  const warningMarkup = renderWarningGroupsMarkup(warnings);
+  if (warningMarkup) headsUp.appendChild(el(warningMarkup));
 
   // ---- header ----
   const head = el(`
@@ -77,12 +78,11 @@ export function renderPlanPanel(
       <div class="plan-route">
         <span class="origin">${originLabel}</span>
         <span class="arrow">→</span>
-        <span class="destination">${destinationLabel}</span>
+        <span class="destination">${placeLettering(destinationLabel)}</span>
       </div>
       <div class="plan-vehicle">${vehicleLabel}${safeNumber(vehicle?.realWorldRangeKm) != null ? ` · your real-world range ${safeIntegerText(vehicle?.realWorldRangeKm)} km` : ''}${safeNumber(vehicle?.claimedRangeKm) != null ? ` · ${safeIntegerText(vehicle?.claimedRangeKm)} km claimed` : ''}</div>
     </div>
   `);
-  results.appendChild(head);
   // Search coverage (live plans): how much of the corridor this run checked.
   const search = (raw as { search?: unknown }).search;
   if (search && typeof search === 'object' && !Array.isArray(search)) {
@@ -110,7 +110,6 @@ export function renderPlanPanel(
       <div class="strip-cell accent"><span class="strip-num">${safeSocText(totals.finalSocPct)}<span class="unit">%</span></span><span class="strip-label">Arrival charge</span></div>
     </div>
   `);
-  results.appendChild(strip);
 
   // ---- actions ----
   // Waypoint links depend on coordinates only. A caller may label a real
@@ -133,27 +132,29 @@ export function renderPlanPanel(
         const prefix = link.total > 1 ? `Part ${link.part} of ${link.total}: ` : '';
         return `<a class="btn btn-ghost" data-variant="outline" data-gmaps href="${escapeHtml(link.url)}" target="_blank" rel="noreferrer">Google Maps directions — ${escapeHtml(prefix + range)}</a>`;
       }).join('') + '</div>';
+  const save = el(`
+    <div class="trip-buttons">
+      <button type="button" class="b" data-save aria-label="Save this trip">save it</button>
+      <button type="button" class="b" data-change>change it</button>
+    </div>
+  `);
   const actions = el(`
     <div class="plan-actions">
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-save>Trip is not saved yet — click to save</button>
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-export>Animated export</button>
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-itinerary-export>Journey itinerary (HTML)</button>
-      <button type="button" class="btn btn-ghost" data-variant="outline" data-print>Print itinerary</button>
+      <button type="button" class="btn" data-export>Animated export</button>
+      <button type="button" class="btn" data-itinerary-export>Journey itinerary (HTML)</button>
+      <button type="button" class="btn" data-print>Print itinerary</button>
       ${mapsMarkup}
     </div>
   `);
-  results.appendChild(actions);
-
-  wirePlanActions(actions as HTMLElement, raw as unknown as TripPlan);
 
   // ---- battery chart: the planned charge along the route (fact-built) ----
   const chart = document.createElement('section');
   chart.setAttribute('aria-label', 'Battery along the route');
-  if (mountChargeChart(chart, raw as ChargeChartSource)) results.appendChild(chart);
+  const charted = mountChargeChart(chart, raw as ChargeChartSource);
 
   // ---- journey briefing: whole-trip legs, battery profile, itinerary ----
-  results.appendChild(el(renderJourneyBriefingMarkup(raw as unknown as TripPlan,
-    { includePlanWarnings: false })));
+  const briefing = el(renderJourneyBriefingMarkup(raw as unknown as TripPlan,
+    { includePlanWarnings: false }));
 
   // ---- stops timeline ----
   const stopsWrap = el('<div class="stops"></div>');
@@ -169,10 +170,27 @@ export function renderPlanPanel(
     const next = legs[i + 1];
     if (next) stopsWrap.appendChild(legConnector(next, i === stops.length - 1));
   });
-  results.appendChild(stopsWrap);
-  if (Array.isArray(raw.candidates)) {
-    results.appendChild(el(renderDecisionExplanation(plan, constraints)));
-  }
+  const book = buildBook([
+    { key: 'trip', tab: 'the trip', parts: [head, strip] },
+    { key: 'warnings', tab: 'heads up', parts: headsUp.childElementCount ? [headsUp] : [] },
+    { key: 'stops', tab: 'stops', parts: [stopsWrap] },
+    { key: 'battery', tab: 'battery', parts: charted ? [chart] : [] },
+    { key: 'table', tab: 'timetable', parts: [briefing] },
+    { key: 'why', tab: 'why these', parts: Array.isArray(raw.candidates) ? [el(renderDecisionExplanation(plan, constraints))] : [] },
+    { key: 'take', tab: 'take it with you', parts: [actions] },
+  ]);
+  results.append(el(tripSentence({
+    totalMin: safeNumber(totals.totalTimeMin), km: safeNonNegative(raw.routeDistanceKm),
+    stops: stopsKnown ? stops.length : null, cost: safeNonNegative(totals.estPriceInr), finalSoc: safeSoc(totals.finalSocPct),
+  })), save, book);
+  results.querySelector('.open-book')?.addEventListener('click', () => toggleBook(results as HTMLElement));
+  wirePlanActions(results, save, raw as unknown as TripPlan);
+  save.querySelector('[data-change]')?.addEventListener('click', () => {
+    panel.classList.add('is-editing');
+    closeStopSheet({ restoreFocus: false });
+    setTripAside(map, true);
+  });
+  results.classList.remove('has-open-book');
   // Bind after the cards exist: the shared controller checks ID ownership,
   // guards duplicate clicks, discards detached views and stale responses.
   results.querySelectorAll<HTMLElement>('[data-refresh]:not([disabled])').forEach((btn) => {
@@ -187,24 +205,26 @@ export function markTripDeleted(id: string): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('.plan-results [data-save][data-saved-trip-id]')) {
     if (button.dataset.savedTripId !== id) continue;
     button.disabled = false;
-    button.textContent = button.dataset.unsavedLabel ?? 'Trip is not saved yet — click to save';
+    button.textContent = button.dataset.unsavedLabel ?? 'save it';
+    button.setAttribute('aria-label', 'Save this trip');
     delete button.dataset.savedTripId;
     delete button.dataset.unsavedLabel;
   }
 }
 
-function wirePlanActions(actions: HTMLElement, plan: TripPlan): void {
+function wirePlanActions(actions: HTMLElement, save: HTMLElement, plan: TripPlan): void {
   actions.querySelector('[data-save]')?.addEventListener('click', async () => {
     const btn = actions.querySelector<HTMLButtonElement>('[data-save]');
     if (!btn || btn.disabled) return;
-    const originalLabel = btn.textContent ?? 'Trip is not saved yet — click to save';
+    const originalLabel = btn.textContent ?? 'save it';
     btn.disabled = true;
     try {
       const response = await api.saveTrip(plan);
       const candidateId = record(response)?.trip && record(record(response)?.trip)?.id;
       const savedTripId = typeof candidateId === 'string' && candidateId.trim().length > 0 ? candidateId : null;
       if (!savedTripId) {
-        btn.textContent = 'Save status unknown';
+        btn.textContent = 'saved?';
+        btn.setAttribute('aria-label', 'Save status unknown');
         const banner = storageWarningElement('Save could not be confirmed. Check saved trips before trying again.');
         const controls = el(`<div class="plan-actions"><button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-check-saved>Check saved trips</button><button type="button" class="btn btn-compact btn-ghost" data-variant="outline" data-size="sm" data-enable-save>Enable save retry</button></div>`);
         controls.querySelector('[data-check-saved]')?.addEventListener('click', () => {
@@ -215,18 +235,24 @@ function wirePlanActions(actions: HTMLElement, plan: TripPlan): void {
         controls.querySelector('[data-enable-save]')?.addEventListener('click', () => {
           if (!btn.isConnected) return;
           btn.textContent = originalLabel;
+          btn.setAttribute('aria-label', 'Save this trip');
           btn.disabled = false;
-          banner.remove();
-          controls.remove();
+          banner.parentElement?.remove();
           btn.focus({ preventScroll: true });
         });
-        actions.after(banner, controls);
+        save.after(el('<div class="save-note"></div>'));
+        save.nextElementSibling?.append(banner, controls);
         return;
       }
       if (savedTripId) { btn.dataset.savedTripId = savedTripId; btn.dataset.unsavedLabel = originalLabel; }
-      btn.textContent = 'Saved to your trips';
+      btn.textContent = 'saved!';
+      btn.setAttribute('aria-label', 'Saved to your trips');
       const warning = storageWarningText(response);
-      if (warning) actions.after(storageWarningElement(`Trip saved. ${warning}`));
+      if (warning) {
+        const note = el('<div class="save-note"></div>');
+        note.append(storageWarningElement(`Trip saved. ${warning}`));
+        save.after(note);
+      }
       toast(warning ? `Trip saved. ${warning}` : 'Trip saved.', warning ? 'warn' : 'info', warning ? 12_000 : 4_200);
     } catch (err) {
       btn.disabled = false;

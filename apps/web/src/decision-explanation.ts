@@ -9,7 +9,6 @@
  * any recorded contradictions.
  */
 import type { PlanCandidate, TripPlan } from '@indeev/core';
-import './decision-explanation.css';
 
 export interface DecisionConstraints {
   /** The user's hard ceiling, when one was supplied for the run. */

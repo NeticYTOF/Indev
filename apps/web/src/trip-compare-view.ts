@@ -35,7 +35,11 @@ export function renderTripComparisonWorkspace(
   results.setAttribute('tabindex', '-1');
   results.setAttribute('aria-label', 'Saved trip comparison');
   results.innerHTML = renderTripComparisonMarkup(comparison);
+  results.classList.remove('has-open-book');
+  panel.classList.remove('is-editing');
   document.body.classList.add('comparing-trips');
+  // Start at the heading, not wherever the last plan was scrolled to.
+  results.scrollTop = 0;
   // The compare workspace covers the map. Take the map out of the tab order
   // and the accessibility tree while it cannot be seen or used.
   const mapRoot = document.getElementById('map');
@@ -103,5 +107,5 @@ export function clearTripComparisonView(): void {
   if (!results) return;
   comparisonCleanup.get(results)?.();
   comparisonCleanup.delete(results);
-  if (results.querySelector('[data-trip-compare]')) results.innerHTML = '';
+  if (results.querySelector('[data-trip-compare]')) results.remove();
 }

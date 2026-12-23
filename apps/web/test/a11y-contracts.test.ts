@@ -54,9 +54,12 @@ describe('planning failure reveal (keyboard reach + context restore)', () => {
     // scrolling the revealed error back below the viewport. The bare
     // (scrolling) focus call must be gone from both paths.
     const nonScrollingRestores = plannerSrc.match(
-      /focusOnSettle\?\.focus\(\{ preventScroll: true \}\);/g,
+      /backTo\(focusOnSettle\);/g,
     ) ?? [];
     expect(nonScrollingRestores).toHaveLength(2);
+    // The one helper both paths share restores without scrolling, and falls
+    // back to the folded extras' opener when the button itself is put away.
+    expect(plannerSrc).toContain('(onScreen(button) ? button : extrasOpen).focus({ preventScroll: true });');
     expect(plannerSrc).not.toContain('focusOnSettle?.focus();');
   });
 });
