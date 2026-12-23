@@ -87,6 +87,63 @@ describe('OsrmRouter', () => {
     expect(r.distanceKm).toBeCloseTo(284.9, 1);
     expect(calls).toHaveLength(2);
   });
+
+  it('asks for alternatives only when asked, and returns them fastest-first', async () => {
+    const body = JSON.stringify({
+      code: 'Ok',
+      routes: [
+        { distance: 284_900, duration: 13_000, geometry: { coordinates: [[77.209, 28.6139], [75.7873, 26.9124]] } },
+        { distance: 304_000, duration: 13_100, geometry: { coordinates: [[77.209, 28.6139], [76.9, 26.5], [75.7873, 26.9124]] } },
+      ],
+    });
+    const { impl, calls } = fakeFetch(() => ({ status: 200, body }));
+    const router = new OsrmRouter({ baseUrl: 'https://router.test', fetchImpl: impl });
+    const routes = await router.routeCandidates(
+      { lat: 28.6139, lon: 77.209 }, { lat: 26.9124, lon: 75.7873 }, undefined, [],
+      { alternatives: 3 },
+    );
+    expect(routes.map((r) => Math.round(r.distanceKm))).toEqual([285, 304]);
+    expect(calls[0]).toContain('alternatives=3');
+  });
+
+  it('keeps the historical single-route wire request when no alternative is asked for', async () => {
+    const { impl, calls } = fakeFetch(osrmOk);
+    const router = new OsrmRouter({ baseUrl: 'https://router.test', fetchImpl: impl });
+    const r = await router.route({ lat: 28.6139, lon: 77.209 }, { lat: 26.9124, lon: 75.7873 });
+    expect(r.distanceKm).toBeCloseTo(284.9, 1);
+    expect(calls[0]).not.toContain('alternatives=');
+  });
+
+  it('never asks OSRM for alternatives on a trip with stopovers', async () => {
+    const { impl, calls } = fakeFetch(osrmOk);
+    const router = new OsrmRouter({ baseUrl: 'https://router.test', fetchImpl: impl });
+    await router.routeCandidates(
+      { lat: 28.6139, lon: 77.209 }, { lat: 26.9124, lon: 75.7873 }, undefined,
+      [{ lat: 27.5, lon: 76.5 }], { alternatives: 3 },
+    );
+    expect(calls[0]).not.toContain('alternatives=');
+  });
+
+  it('drops a malformed alternative but still refuses a malformed fastest route', async () => {
+    const fastestOk = JSON.parse(osrmOk().body);
+    const withBadAlternative = {
+      code: 'Ok',
+      routes: [fastestOk.routes[0], { distance: 304_000, duration: 13_100, geometry: { coordinates: [] } }],
+    };
+    const first = fakeFetch(() => ({ status: 200, body: JSON.stringify(withBadAlternative) }));
+    const routerA = new OsrmRouter({ baseUrl: 'https://router.test', fetchImpl: first.impl, retries: 0 });
+    const kept = await routerA.routeCandidates(
+      { lat: 28.6139, lon: 77.209 }, { lat: 26.9124, lon: 75.7873 }, undefined, [], { alternatives: 3 },
+    );
+    expect(kept).toHaveLength(1);
+
+    const badFastest = { code: 'Ok', routes: [withBadAlternative.routes[1], fastestOk.routes[0]] };
+    const second = fakeFetch(() => ({ status: 200, body: JSON.stringify(badFastest) }));
+    const routerB = new OsrmRouter({ baseUrl: 'https://router.test', fetchImpl: second.impl, retries: 0 });
+    await expect(routerB.routeCandidates(
+      { lat: 28.6139, lon: 77.209 }, { lat: 26.9124, lon: 75.7873 }, undefined, [], { alternatives: 3 },
+    )).rejects.toMatchObject({ name: 'RouterError', code: 'InvalidResponse' });
+  });
 });
 
 // These fetches never touch a network. Each transport cooperatively observes

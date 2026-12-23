@@ -13,7 +13,7 @@ import { hasFreshProvenance } from './provenance.js';
 import type { StatiqDetailsResponse } from './types.js';
 import type { PlaceRef, PlanOptions, StationLiveView } from './plan-types.js';
 import type { PlannerCandidate } from './planner.js';
-import type { OsrmRouter } from './router.js';
+import type { OsrmRouter, RouteResult } from './router.js';
 import type { StatiqClient } from './statiq.js';
 import type { ProviderFailureCollector } from './provider-failure.js';
 
@@ -33,7 +33,11 @@ export interface SelectiveDeps {
   failureCollector?: ProviderFailureCollector;
 }
 
-/** Route + live light-marker discovery ONLY. No detail fetch happens here. */
+/**
+ * Route + live light-marker discovery ONLY. No detail fetch happens here.
+ * `route` lets the caller drive a specific candidate road route (the fastest
+ * first, then an alternative) instead of re-routing internally.
+ */
 export async function discoverSelective(
   deps: SelectiveDeps,
   origin: PlaceRef,
@@ -41,9 +45,10 @@ export async function discoverSelective(
   opts: PlanOptions,
   signal?: AbortSignal,
   onProgress?: (progress: { completed: number; planned: number; ok: number; failed: number }) => void,
+  route?: RouteResult,
 ): Promise<SelectiveDiscovery> {
-  const route = await deps.router.route(origin, destination, signal, opts.via);
-  const corridor = await scanCorridor(deps.statiq, route.geometry, {
+  const chosen = route ?? await deps.router.route(origin, destination, signal, opts.via);
+  const corridor = await scanCorridor(deps.statiq, chosen.geometry, {
     maxOffRouteKm: opts.fallbackDetourKm,
     signal,
     failureCollector: deps.failureCollector,
@@ -57,7 +62,7 @@ export async function discoverSelective(
     );
   }
   return {
-    route,
+    route: chosen,
     candidates: corridor.candidates,
     samplesPlanned: corridor.samplesPlanned,
     samplesCompleted: corridor.samples + corridor.failedSamples.length,

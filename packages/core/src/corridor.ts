@@ -59,6 +59,9 @@ export interface CorridorCandidate {
   marker: StatiqMarker;
 }
 
+/** Default sampling step along the route (must be < the ~13 km marker radius). */
+export const CORRIDOR_STEP_KM = 12;
+
 export interface CorridorOptions {
   /** Sampling step along the route (must be < the ~13 km marker radius). */
   stepKm?: number;
@@ -132,7 +135,7 @@ interface ResolvedCorridorOptions {
 }
 
 const DEFAULTS: ResolvedCorridorOptions = {
-  stepKm: 12,
+  stepKm: CORRIDOR_STEP_KM,
   maxOffRouteKm: 5,
   // Multiple marker checks in flight: lets upstream latency overlap the
   // pacing gap. It does NOT reduce the request count and does NOT remove

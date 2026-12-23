@@ -10,6 +10,7 @@ import {
   certifySelectedRouteLegs, type CertifiedRouteLegs,
   resolvePlanOptions,
   type CorridorCandidate, type OsrmRouter, type PlanOptions, type PlanRunBudget, type PlannerCandidate, type ProviderFailureReport,
+  type RouteResult,
   type ResolvedVehicle, type StatiqClient, type TripPlan,
 } from '@indeev/core';
 import { AiProviderError, chatCompletionWithTools, type AiToolCall, type ChatToolCall, type ChatToolMessage, type ChatToolDefinition } from './ai-provider.js';
@@ -33,6 +34,9 @@ export interface SelectiveRunDeps {
   via: readonly { label: string; lat: number; lon: number }[];
   resolved: ResolvedVehicle;
   planOptions: PlanOptions;
+  /** Pre-resolved road route for THIS attempt (fastest first, then an
+   *  alternative). Absent: the run routes internally as before. */
+  route?: RouteResult;
   customRequest?: string;
   budget: PlanRunBudget;
   signal?: AbortSignal;
@@ -378,6 +382,7 @@ export async function runSelective(deps: SelectiveRunDeps): Promise<SelectiveRun
       diagState.samplesFailed = p.failed;
       stage('discovery', p.completed, p.planned, { ok: p.ok, failed: p.failed });
     },
+    deps.route,
   );
   stage('shortlist', 0, discovery.candidates.length,
     { ok: discovery.samplesOk, failed: discovery.samplesFailed });

@@ -1,11 +1,16 @@
 /**
  * OSRM routing client (free demo server, no API key).
- * Returns the fastest driving route with full geometry for corridor sampling.
+ * Returns driving routes with full geometry for corridor sampling: the
+ * fastest route, plus (when asked) OSRM's alternatives, so a planner can
+ * move to another road route instead of dead-ending on one.
  */
 import type { Coords } from './geo.js';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const DEFAULT_OSRM_BASE_URL = 'https://router.project-osrm.org';
+
+/** OSRM serves at most three routes per request (fastest + 2 alternatives). */
+export const MAX_ROUTE_ALTERNATIVES = 3;
 
 export class RouterError extends Error {
   constructor(
@@ -30,6 +35,15 @@ export interface RouterClientOptions {
   retries?: number;
 }
 
+export interface RouteCandidateOptions {
+  retries?: number;
+  /**
+   * How many routes to request in total, fastest first (1-3). 1 keeps the
+   * historical single-route wire request byte-identical.
+   */
+  alternatives?: number;
+}
+
 interface OsrmRoute {
   distance: number; // meters
   duration: number; // seconds
@@ -40,6 +54,26 @@ interface OsrmResponse {
   code: string;
   message?: string;
   routes?: OsrmRoute[];
+}
+
+/** Reject a payload that is not a usable route before it can be planned on. */
+function parseOsrmRoute(r: OsrmRoute | undefined): RouteResult | null {
+  const coordinates = r?.geometry?.coordinates;
+  if (
+    !r || !Number.isFinite(r.distance) || r.distance < 0 ||
+    !Number.isFinite(r.duration) || r.duration < 0 ||
+    !Array.isArray(coordinates) || coordinates.length < 2 ||
+    coordinates.some((point) => !Array.isArray(point) || point.length < 2 ||
+      !Number.isFinite(point[0]) || Math.abs(point[0]) > 180 ||
+      !Number.isFinite(point[1]) || Math.abs(point[1]) > 90)
+  ) {
+    return null;
+  }
+  return {
+    distanceKm: r.distance / 1000,
+    durationMin: r.duration / 60,
+    geometry: coordinates.map(([lon, lat]) => ({ lat, lon })),
+  };
 }
 
 export class OsrmRouter {
@@ -63,17 +97,40 @@ export class OsrmRouter {
     via: readonly Coords[] = [],
     options: { retries?: number } = {},
   ): Promise<RouteResult> {
+    const [primary] = await this.routeCandidates(origin, destination, signal, via, options);
+    return primary as RouteResult;
+  }
+
+  /**
+   * The fastest route plus OSRM's alternatives, fastest first (at most
+   * MAX_ROUTE_ALTERNATIVES). Alternatives are requested only for an A-B
+   * trip: OSRM resolves alternatives per leg, so a trip with ordered
+   * stopovers keeps the single fastest route.
+   */
+  async routeCandidates(
+    origin: Coords,
+    destination: Coords,
+    signal?: AbortSignal,
+    via: readonly Coords[] = [],
+    options: RouteCandidateOptions = {},
+  ): Promise<RouteResult[]> {
     signal?.throwIfAborted();
     if (
       !Array.isArray(via) || via.length > 5 ||
       via.some(c => !c || !Number.isFinite(c.lat) || !Number.isFinite(c.lon) ||
         Math.abs(c.lat) > 90 || Math.abs(c.lon) > 180)
     ) throw new RouterError('InvalidWaypoints', 'Via must be 0-5 valid coordinates');
+    const requested = options.alternatives ?? 1;
+    if (!Number.isSafeInteger(requested) || requested < 1) {
+      throw new RouterError('InvalidAlternatives', 'alternatives must be a positive integer');
+    }
+    const wanted = Math.min(requested, MAX_ROUTE_ALTERNATIVES);
     const coord = (c: Coords) => `${c.lon.toFixed(6)},${c.lat.toFixed(6)}`;
     const host = `${this.base}/route/v1/driving/`;
+    const alternatives = wanted > 1 && via.length === 0 ? `&alternatives=${wanted}` : '';
     const url =
       `${host}${[origin, ...via, destination].map(coord).join(';')}` +
-      `?overview=full&geometries=geojson`;
+      `?overview=full&geometries=geojson${alternatives}`;
     const retryLimit = options.retries === undefined ? this.retries : options.retries;
     if (!Number.isSafeInteger(retryLimit) || retryLimit < 0) {
       throw new RouterError('InvalidRetries', 'Router retry override must be a nonnegative integer');
@@ -83,25 +140,22 @@ export class OsrmRouter {
     if (json.code !== 'Ok' || !json.routes || json.routes.length === 0) {
       throw new RouterError(json.code ?? 'Unknown', `No route: ${json.message ?? json.code}`);
     }
-    const r = json.routes[0] as OsrmRoute;
-    const coordinates = r?.geometry?.coordinates;
-    if (
-      !r || !Number.isFinite(r.distance) || r.distance < 0 ||
-      !Number.isFinite(r.duration) || r.duration < 0 ||
-      !Array.isArray(coordinates) || coordinates.length < 2 ||
-      coordinates.some((point) => !Array.isArray(point) || point.length < 2 ||
-        !Number.isFinite(point[0]) || Math.abs(point[0]) > 180 ||
-        !Number.isFinite(point[1]) || Math.abs(point[1]) > 90)
-    ) {
+    const parsed: RouteResult[] = [];
+    for (const [index, raw] of json.routes.entries()) {
+      const route = parseOsrmRoute(raw);
+      if (route) { parsed.push(route); continue; }
       // A successful HTTP/code status is not proof of a usable route.
-      // Reject the whole payload before corridor scanning or plan claims.
-      throw new RouterError('InvalidResponse', 'Routing response contained invalid distance, duration or geometry');
+      // The FASTEST route must be valid: reject the whole payload before
+      // corridor scanning or plan claims. A malformed alternative is
+      // dropped, since a usable fastest route is still evidence.
+      if (index === 0) {
+        throw new RouterError('InvalidResponse', 'Routing response contained invalid distance, duration or geometry');
+      }
     }
-    return {
-      distanceKm: r.distance / 1000,
-      durationMin: r.duration / 60,
-      geometry: r.geometry.coordinates.map(([lon, lat]) => ({ lat, lon })),
-    };
+    if (parsed.length === 0) {
+      throw new RouterError('InvalidResponse', 'Routing response contained no usable route');
+    }
+    return parsed.slice(0, wanted);
   }
 
   private async getJson<T>(url: string, signal?: AbortSignal, retryLimit = this.retries): Promise<T> {

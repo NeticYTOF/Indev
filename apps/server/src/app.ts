@@ -49,6 +49,11 @@ import {
   type CheckedIdHistoryLoad,
   type CheckedIdHistoryStatus,
   type CheckedIdHistoryWrite,
+  routeCandidatesFor,
+  routeAttemptLabel,
+  announceRouteChange,
+  type RouteAttempt,
+  type RouteResult,
 } from '@indeev/core';
 import { PlanJobRegistry, type PlanJobControls } from './plan-job.js';
 import { runSelective, SelectiveRunError, type FinalAnswerDiagnostic,
@@ -360,6 +365,26 @@ async function runLivePlannerJob(
 }
 
 /**
+ * AI mode gets ONE retry on another road route, so a fallback can never
+ * multiply model spend by more than two. The rules-only planner may walk up
+ * to three routes because a retry there costs no model calls.
+ */
+const AI_ROUTE_ATTEMPTS = 2;
+/** A second AI attempt below this much remaining wall budget is not worth
+ *  starting: it would be cut off mid-run and spend tokens for nothing. */
+const AI_RETRY_MIN_DEADLINE_MS = 90_000;
+
+/**
+ * Only a run that certified NO feasible plan on this route is a verdict about
+ * the road route. A provider refusal, a protocol failure, an abort or an
+ * upstream stop says nothing about the route's chargers and is never retried
+ * here.
+ */
+function shouldRetryAiOnAnotherRoute(err: unknown): boolean {
+  return err instanceof SelectiveRunError && err.diagnostics.noFitDeclared === true;
+}
+
+/**
  * The single live path shared by the sync endpoint and long-running jobs.
  * Only the caller-owned budget, signal and progress sink differ; one fresh
  * paced client is created per run and every attempt is audited.
@@ -421,14 +446,36 @@ async function runLiveAiPlan(
     candidatesPlanned: 0, candidatesProcessed: 0, candidatesDetailed: 0,
     candidateInventoryComplete: false, scanMs: 0, detailsStartedAt: null,
   };
+  const startedAt = Date.now();
+  /** Routes dropped on a route-level verdict, in order (plan evidence). */
+  const routesTried: RouteAttempt[] = [];
+  /** One line per failed attempt, used only to explain a final failure. */
+  const routeNotes: string[] = [];
+  let attemptsMade = 0;
   try {
+    // Same route fallback as the rules planner, capped at ONE retry: the
+    // fastest road route first, then a single alternative. AI mode is
+    // expensive per attempt, so it never walks a third route.
+    const routes = await routeCandidatesFor(
+      deps.router, params.origin, params.destination, params.via, controls.signal, AI_ROUTE_ATTEMPTS,
+    );
+    for (let attempt = 0; attempt < routes.length; attempt++) {
+    const route = routes[attempt] as RouteResult;
+    const routeLabel = routeAttemptLabel(attempt, routes.length);
+    // The retry runs inside what is LEFT of the same run budget.
+    const attemptBudget: PlanRunBudget = attempt === 0 ? controls.budget : {
+      deadlineMs: Math.max(0, controls.budget.deadlineMs - (Date.now() - startedAt)),
+      maxUpstreamCalls: controls.budget.maxUpstreamCalls,
+    };
+    attemptsMade = attempt + 1;
+    try {
     const run = await runSelective({
       ai: { ...(params.ai ?? deps.ai!), ...(deps.aiFetch ? { fetchImpl: deps.aiFetch } : {}) },
       router: deps.router, statiq,
       aiToolCall: deps.aiToolCall,
       origin: params.origin, destination: params.destination, via: params.via,
-      resolved: params.resolved, planOptions,
-      customRequest: params.customRequest, budget: controls.budget,
+      resolved: params.resolved, planOptions, route,
+      customRequest: params.customRequest, budget: attemptBudget,
       coverageProfile,
       history: { available: historyLoad.status === 'active',
         priorCheckedIds: historyLoad.checkedIds },
@@ -459,6 +506,10 @@ async function runLiveAiPlan(
     progress.samplesFailed = run.diagnostics.samplesFailed;
     progress.candidatesDetailed = run.diagnostics.candidatesDetailed;
     if (controls.signal?.aborted) throw new Error('aborted');
+    routesTried.push({ index: attempt + 1, label: routeLabel, distanceKm: route.distanceKm,
+      durationMin: route.durationMin, outcome: 'used' });
+    run.plan.routeCandidates = [...routesTried];
+    announceRouteChange(run.plan, routesTried);
     // Counts are recorded only after a fully validated final plan.
     await recordPlanCounter(deps.counters, run.plan);
     completeRun(deps, 'ok',
@@ -467,6 +518,29 @@ async function runLiveAiPlan(
     await persistHistory();
     emitPlanRunEvent(deps, 'ok', run.diagnostics, historyDiag(), run.diagnostics.history);
     return { plan: run.plan, ai: { applied: true, ...(run.notes ? { notes: run.notes } : {}) } };
+    } catch (err) {
+      const next = routes[attempt + 1];
+      const reason = err instanceof Error ? err.message : 'no certified feasible plan';
+      routeNotes.push(`${routeLabel} (${Math.round(route.distanceKm)} km): ${reason}`);
+      if (!next || controls.signal?.aborted || !shouldRetryAiOnAnotherRoute(err)) throw err;
+      routesTried.push({ index: attempt + 1, label: routeLabel, distanceKm: route.distanceKm,
+        durationMin: route.durationMin, outcome: 'infeasible', reason });
+      const remainingMs = controls.budget.deadlineMs - (Date.now() - startedAt);
+      if (remainingMs < AI_RETRY_MIN_DEADLINE_MS) {
+        // Honest: an alternative route existed but the run could not afford
+        // a second attempt inside its own budget.
+        if (err instanceof Error) {
+          err.message = `${err.message} ${routeAttemptLabel(attempt + 1, routes.length)} ` +
+            `(${Math.round(next.distanceKm)} km) was ` +
+            `not tried: only ${Math.max(0, Math.round(remainingMs / 1000))}s of the run budget ` +
+            `was left, short of the ${AI_RETRY_MIN_DEADLINE_MS / 1000}s a second attempt needs.`;
+        }
+        throw err;
+      }
+      continue;
+    }
+    }
+    throw new Error('No road route could be planned');
   } catch (err) {
     await persistHistory();
     if (controls.signal?.aborted) throw new Error('aborted');
@@ -481,6 +555,9 @@ async function runLiveAiPlan(
           'not_determined',
           aiFailed ? 'ai-provider' : undefined,
         );
+    if (attemptsMade > 1 && routeNotes.length > 0) {
+      failure.message = `${failure.message} Road routes tried: ${routeNotes.join('; ')}.`;
+    }
     const diag = err instanceof SelectiveRunError ? err.diagnostics : null;
     if (diag) {
       progress.samplesOk = diag.samplesOk;
