@@ -1,4 +1,4 @@
-import { changeTrip, openExtras, emptyWorld, expect, test } from './unfolded.js';
+import { changeTrip, openExtras, emptyWorld, expect, test, type Page } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const origin = { label: 'Malformed origin', lat: 28, lon: 77 };
