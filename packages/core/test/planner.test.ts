@@ -179,7 +179,8 @@ describe('planTrip', () => {
     ).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: 'infeasible' });
     const message = err instanceof Error ? err.message : String(err);
-    expect(message).toMatch(/150 km safe running range/);
+    // 150 km on a full battery, less the 10% reserve the car arrives with.
+    expect(message).toMatch(/135 km safe running range/);
     expect(message).not.toMatch(/300 km safe running range/);
   });
 
@@ -1271,7 +1272,7 @@ it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, '60', null])("rejects inva
   expect(counts).toEqual({ router: 0, statiq: 0 });
 });
 
-it('classifies a certified leg beyond full battery as route-leg not_determined', async () => {
+it('gives a road verdict when the measured road is beyond a full battery', async () => {
   const endpoint = endpointRouter();
   let first = true;
   const router = { route: async (from: Coords, to: Coords, signal?: AbortSignal,
@@ -1286,7 +1287,65 @@ it('classifies a certified leg beyond full battery as route-leg not_determined',
   const err = await planTrip({ router, statiq: fakeStatiq(stations) }, O, D(200),
     { startSocPct: 35 }).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(PlanningError);
-  expect(err).toMatchObject({ code: 'not_determined', cause: 'route-leg' });
+  // A verdict on this road, so the next road route still gets its turn.
+  expect(err).toMatchObject({ code: 'infeasible' });
+  expect((err as Error).message).toContain('real road distance');
+});
+
+describe('a leg close to the car\'s limit', () => {
+  const car = resolveVehicle({ realWorldRangeKm: 320 });
+  const deps = (router: OsrmRouter, stations: StationSpec[]) => ({
+    router, statiq: fakeStatiq(stations), vehicle: car.config, resolvedVehicle: car,
+  });
+  /** Real roads that differ from the map estimate between given kilometres. */
+  const roads = (totalKm: number, real: Record<string, number>): OsrmRouter => {
+    const base = fakeRouter(totalKm);
+    const at = (p: Coords): number => Math.round(p.lat * KM_PER_DEG);
+    return { route: async (from: Coords, to: Coords, signal?: AbortSignal, via?: Coords[]) => {
+      const road = await base.route(from, to, signal, via);
+      const km = real[`${at(from)}>${at(to)}`];
+      return km === undefined ? road : { ...road, distanceKm: km, durationMin: km };
+    } } as unknown as OsrmRouter;
+  };
+
+  for (const searchMode of ['smart', 'thorough'] as const) {
+    it(`plans a last leg the stop choice already accepted (${searchMode})`, async () => {
+      // 270 km of a 320 km range: 95% covers it and keeps 10%, but not 12%.
+      const plan = await planTrip(deps(fakeRouter(370), [{ id: 1, name: 'Edge', chainageKm: 100 }]),
+        O, D(370), { searchMode });
+      expect(plan.stops.map((s) => s.station.name)).toEqual(['Edge']);
+      expect(plan.stops[0]?.leaveSocPct).toBe(95);
+      expect(plan.totals.finalSocPct).toBeGreaterThanOrEqual(10);
+    });
+
+    it(`picks another charger when the real road is longer (${searchMode})`, async () => {
+      const stations = [{ id: 1, name: 'First', chainageKm: 270 }, { id: 2, name: 'Too far', chainageKm: 535 },
+        { id: 3, name: 'In reach', chainageKm: 510 }];
+      const plan = await planTrip(deps(roads(600, { '270>535': 281 }), stations), O, D(600), { searchMode });
+      expect(plan.stops.map((s) => s.station.name)).toEqual(['First', 'In reach']);
+      expect(plan.stops.every((s) => s.arriveSocPct >= 10)).toBe(true);
+    });
+  }
+
+  it('adds a stop when the real road to the destination is too long', async () => {
+    const stations = [{ id: 1, name: 'First', chainageKm: 200 }, { id: 2, name: 'Second', chainageKm: 350 }];
+    const plan = await planTrip(deps(roads(465, { '200>465': 290 }), stations), O, D(465));
+    expect(plan.stops.at(-1)?.station.name).toBe('Second');
+  });
+
+  it('charges past 95% only when the trip needs it', async () => {
+    const needed = await planTrip(deps(fakeRouter(380), [{ id: 1, name: 'Edge', chainageKm: 100 }]), O, D(380));
+    expect(needed.stops[0]?.leaveSocPct).toBeGreaterThan(95);
+    expect(needed.totals.finalSocPct).toBeGreaterThanOrEqual(10);
+    const spare = await planTrip(deps(fakeRouter(380), [{ id: 1, name: 'Edge', chainageKm: 100 },
+      { id: 2, name: 'Middle', chainageKm: 240 }]), O, D(380));
+    expect(spare.stops.every((s) => s.leaveSocPct <= 95)).toBe(true);
+  });
+
+  it('still refuses a gap a full battery cannot cover with the reserve', async () => {
+    await expect(planTrip(deps(fakeRouter(395), [{ id: 1, name: 'Edge', chainageKm: 100 }]), O, D(395)))
+      .rejects.toMatchObject({ code: 'infeasible' });
+  });
 });
 
 describe('original reserve and charge-to parity', () => {

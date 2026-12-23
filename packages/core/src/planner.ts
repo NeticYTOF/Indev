@@ -18,13 +18,13 @@ import { hasFreshProvenance } from './provenance.js';
  *   inside a small chainage cluster, never at the cost of an extra stop.
  * - Charger data is fetched live during this run and never persisted.
  */
-import { cumulativeKm } from './geo.js';
+import { cumulativeKm, type Coords } from './geo.js';
 import { scanCorridor, type CorridorCandidate } from './corridor.js';
 import { certifyCappedCharger, classifyPlug, connectorSlug, faultNoteWarning, reliesOnFaultNotedPlugs, summarizeCcs2, type Ccs2Summary } from './plugs.js';
 import { detectBrand } from './brands.js';
 import { pMap } from './utils.js';
 import { chargeTimeMin, kwhForSocDelta, socAfterDriving,
-  socAfterDrivingUncapped, socRequiredUncapped, HARIER_EV_75, type VehicleConfig } from './vehicle.js';
+  socAfterDrivingUncapped, socRequiredUncapped, usableKwh, HARIER_EV_75, type VehicleConfig } from './vehicle.js';
 import { RouterError, type OsrmRouter, type RouteResult } from './router.js';
 import { CORRIDOR_STEP_KM } from './corridor.js';
 import { announceRouteChange, aggregateRouteFailureMessage, routeAttemptLabel,
@@ -113,7 +113,20 @@ interface Cursor {
   socPct: number;
   /** true when the cursor cannot charge (trip origin). */
   isOrigin: boolean;
+  /** The charger this cursor stands at; absent at the origin. */
+  stationId?: number;
 }
+
+/**
+ * Real road distances this run has already measured, by leg. Selection starts
+ * from the map estimate; once a leg has been driven by the router, its real
+ * length replaces the estimate, so a stop that was only just reachable on
+ * paper is not picked twice.
+ */
+type MeasuredLegs = Map<string, number>;
+const legKey = (from: number | undefined, to: number | null): string => `${from ?? 'origin'}>${to ?? 'destination'}`;
+/** Passes over the stop choice before the run gives up on measured roads. */
+const MAX_ROAD_PASSES = 12;
 
 interface ChosenStop {
   cand: Candidate;
@@ -167,8 +180,10 @@ const BRAND_ORDER: Record<StationLiveView['brand'], number> = {
 };
 
 /** Stop-to-stop leg: rejoin the route, drive the chainage, exit to next stop. */
-function legKmBetween(prev: Cursor, chainageKm: number, detourKm: number): number {
-  return chainageKm - prev.chainageKm + prev.detourKm + detourKm;
+function legKmBetween(prev: Cursor, chainageKm: number, detourKm: number,
+  measured?: MeasuredLegs, stationId: number | null = null): number {
+  return measured?.get(legKey(prev.stationId, stationId)) ??
+    chainageKm - prev.chainageKm + prev.detourKm + detourKm;
 }
 
 export const DEFAULT_RUN_BUDGET: PlanRunBudget = {
@@ -1097,10 +1112,11 @@ async function planCore(
    * stations are never used. Returning null means every reachable
    * candidate in the window was looked up and none was usable.
    */
-  const chooseNextSmart = async (cursor: Cursor): Promise<ChosenStop | null> => {
+  const chooseNextSmart = async (cursor: Cursor, opts: ResolvedPlanOptions,
+    measured: MeasuredLegs, warnings: string[]): Promise<ChosenStop | null> => {
     const depart = effectiveDeparture(cursor, opts);
     const reach = corridor.candidates
-      .map((c) => ({ c, legKm: legKmBetween(cursor, c.chainageKm, c.offRouteKm) }))
+      .map((c) => ({ c, legKm: legKmBetween(cursor, c.chainageKm, c.offRouteKm, measured, c.stationId) }))
       .filter(({ c, legKm }) => c.chainageKm > cursor.chainageKm + 1 && legKm > 1 &&
         legFeasible(legKm, depart, opts, vehicle))
       .sort((a, b) => b.legKm - a.legKm || a.c.stationId - b.c.stationId);
@@ -1130,7 +1146,7 @@ async function planCore(
             .slice(0, SMART_CLUSTER_EXTRA)
             .map((x) => x.c));
           const usableNow = [...detailCache.values()].filter((r) => r.summary.isUsable);
-          return chooseNextStop(usableNow, cursor, opts, vehicle, warnings);
+          return chooseNextStop(usableNow, cursor, opts, vehicle, warnings, measured);
         }
         if (batch.length === 0) break;
         await fetchSome(batch);
@@ -1159,17 +1175,8 @@ async function planCore(
     .sort((a, b) => a.candidate.chainageKm - b.candidate.chainageKm);
 
   // 4) Greedy stop selection with minimal-charge lookahead.
-  let cursor: Cursor = {
-    chainageKm: 0,
-    detourKm: 0,
-    socPct: opts.startSocPct,
-    isOrigin: true,
-  };
-  const chosen: ChosenStop[] = [];
-  let guard = 0;
-
-  const destLegKm = Math.max(0, totalKm - cursor.chainageKm);
-  if (!smart && usable.length === 0 && !legFeasible(destLegKm, cursor.socPct, opts, vehicle)) {
+  const destLegKm = Math.max(0, totalKm);
+  if (!smart && usable.length === 0 && !legFeasible(destLegKm, opts.startSocPct, opts, vehicle)) {
     // IMPOSSIBILITY CLAIMS NEED COMPLETE KNOWLEDGE: any UNKNOWN candidate
     // (lookup failed / empty response) could have been the usable one, so
     // 'no usable station' cannot be certified over holes.
@@ -1190,71 +1197,149 @@ async function planCore(
     );
   }
 
-  while (!legFeasible(
-    Math.max(0, totalKm - cursor.chainageKm + cursor.detourKm),
-    effectiveDeparture(cursor, opts),
-    opts, vehicle,
-  )) {
-    if (++guard > 60) {
-      throw new PlanningError(
-        'Planner exceeded its stop budget; is the route chargeable at all?',
-        'infeasible',
-      );
-    }
-    let next = smart
-      ? await chooseNextSmart(cursor)
-      : chooseNextStop(usable, cursor, opts, vehicle, warnings);
-    if (!next) {
-      // IMPOSSIBILITY CLAIMS NEED COMPLETE KNOWLEDGE of the window being
-      // claimed: an UNKNOWN candidate inside (cursor, cursor+maxLeg] could
-      // have covered this gap, so 'no charger within N km' cannot be
-      // certified over a hole in exactly that window.
-      const unknownInWindow = corridor.candidates.filter(
-        (c) =>
-          unknownCandidates.has(c.stationId) &&
-          c.chainageKm > cursor.chainageKm + 1 &&
-          c.chainageKm <= cursor.chainageKm + opts.maxLegKm,
-      );
-      if (unknownInWindow.length > 0) {
+  /** One pass of the stop choice, over estimates and every road measured so far. */
+  const selectStops = async (opts: ResolvedPlanOptions, measured: MeasuredLegs,
+    passWarnings: string[]): Promise<ChosenStop[]> => {
+    let cursor: Cursor = {
+      chainageKm: 0,
+      detourKm: 0,
+      socPct: opts.startSocPct,
+      isOrigin: true,
+    };
+    const chosen: ChosenStop[] = [];
+    let guard = 0;
+    while (!legFeasible(
+      measured.get(legKey(cursor.stationId, null)) ??
+        Math.max(0, totalKm - cursor.chainageKm + cursor.detourKm),
+      effectiveDeparture(cursor, opts),
+      opts, vehicle,
+    )) {
+      if (++guard > 60) {
         throw new PlanningError(
-          `Plan not determined: ${unknownInWindow.length} candidate charger${unknownInWindow.length === 1 ? '' : 's'} within the ` +
-            `${opts.maxLegKm} km past the ${cursor.chainageKm.toFixed(0)} km mark returned no data,` +
-            ' so this highway gap cannot be certified impossible over incomplete coverage.' +
-            ' This is not a route verdict; no trip was saved. Retry.',
-          'not_determined',
-          'candidate-holes',
+          'Planner exceeded its stop budget; is the route chargeable at all?',
+          'infeasible',
         );
       }
-      throw new PlanningError(
-        `No usable charger within ${opts.maxLegKm} km past the ${cursor.chainageKm.toFixed(0)} km mark. ` +
-          `The highway gap exceeds the ${opts.maxLegKm} km safe running range.`,
-        'infeasible',
-      );
+      let next = smart
+        ? await chooseNextSmart(cursor, opts, measured, passWarnings)
+        : chooseNextStop(usable, cursor, opts, vehicle, passWarnings, measured);
+      if (!next) {
+        // IMPOSSIBILITY CLAIMS NEED COMPLETE KNOWLEDGE of the window being
+        // claimed: an UNKNOWN candidate inside (cursor, cursor+maxLeg] could
+        // have covered this gap, so 'no charger within N km' cannot be
+        // certified over a hole in exactly that window.
+        const unknownInWindow = corridor.candidates.filter(
+          (c) =>
+            unknownCandidates.has(c.stationId) &&
+            c.chainageKm > cursor.chainageKm + 1 &&
+            c.chainageKm <= cursor.chainageKm + opts.maxLegKm,
+        );
+        if (unknownInWindow.length > 0) {
+          throw new PlanningError(
+            `Plan not determined: ${unknownInWindow.length} candidate charger${unknownInWindow.length === 1 ? '' : 's'} within the ` +
+              `${opts.maxLegKm} km past the ${cursor.chainageKm.toFixed(0)} km mark returned no data,` +
+              ' so this highway gap cannot be certified impossible over incomplete coverage.' +
+              ' This is not a route verdict; no trip was saved. Retry.',
+            'not_determined',
+            'candidate-holes',
+          );
+        }
+        // What the battery really covers from here, keeping the reserve.
+        const reachKm = Math.max(0, Math.floor(Math.min(opts.maxLegKm,
+          (effectiveDeparture(cursor, opts) - opts.minArrivalSocPct) / 100 * usableKwh(vehicle) * 1000 / vehicle.whPerKm) + 1e-6));
+        throw new PlanningError(
+          `No usable charger within ${reachKm} km past the ${cursor.chainageKm.toFixed(0)} km mark. ` +
+            `The highway gap exceeds the ${reachKm} km safe running range.` +
+            (measured.size > 0 ? ' Checked against the real road distance between chargers.' : ''),
+          'infeasible',
+        );
+      }
+      chosen.push(next);
+      cursor = {
+        chainageKm: next.cand.candidate.chainageKm,
+        detourKm: next.cand.candidate.offRouteKm,
+        // charge at the previous point covered this leg: arrive with the buffer
+        socPct: next.arriveSocPct,
+        isOrigin: false,
+        stationId: next.cand.candidate.stationId,
+      };
     }
-    chosen.push(next);
-    cursor = {
-      chainageKm: next.cand.candidate.chainageKm,
-      detourKm: next.cand.candidate.offRouteKm,
-      // charge at the previous point covered this leg: arrive with the buffer
-      socPct: next.arriveSocPct,
-      isOrigin: false,
-    };
-  }
+    return chosen;
+  };
 
-  let certifiedRoute: CertifiedRouteLegs;
+  // Legs that stay the same between passes are not asked for twice.
+  const roads = new Map<string, Promise<RouteResult>>();
+  const measuringRouter = {
+    route: (from: Coords, to: Coords, signal?: AbortSignal, via?: Coords[],
+      routeOptions?: Parameters<OsrmRouter['route']>[4]): Promise<RouteResult> => {
+      const key = `${from.lat},${from.lon}>${to.lat},${to.lon}`;
+      let road = roads.get(key);
+      if (!road) {
+        road = deps.router.route(from, to, signal, via, routeOptions);
+        roads.set(key, road);
+      }
+      return road;
+    },
+  } as unknown as OsrmRouter;
+
+  /**
+   * Choose stops, measure the real roads between them, and choose again when a
+   * road turned out longer than the car can cover. The map estimate is only
+   * ever a starting point: a leg that misses by a kilometre costs that one
+   * choice, not the whole trip.
+   */
+  const settleStops = async (opts: ResolvedPlanOptions): Promise<{
+    chosen: ChosenStop[]; certifiedRoute: CertifiedRouteLegs; passWarnings: string[];
+  }> => {
+    const measured: MeasuredLegs = new Map();
+    for (let pass = 1; ; pass += 1) {
+      const passWarnings: string[] = [];
+      const chosen = await selectStops(opts, measured, passWarnings);
+      let certifiedRoute: CertifiedRouteLegs;
+      try {
+        certifiedRoute = await certifySelectedRouteLegs(measuringRouter, route, origin, destination,
+          opts.via, chosen.map((c) => ({ stationId: c.cand.candidate.stationId,
+            label: c.cand.view.name, coords: { lat: c.cand.candidate.lat, lon: c.cand.candidate.lon },
+            chainageKm: c.cand.candidate.chainageKm })), hooks.signal);
+      } catch (err) {
+        if (isAbortLike(err)) throw err;
+        throw new PlanningError(
+          `The selected stop sequence failed actual road certification: ${
+            err instanceof Error ? err.message : String(err)}`,
+          'not_determined', 'route-leg',
+        );
+      }
+      let from: number | undefined;
+      let short: CertifiedRouteLeg | null = null;
+      for (const leg of certifiedRoute.legs) {
+        const key = legKey(from, leg.stationId);
+        const isNews = measured.get(key) !== leg.distanceKm;
+        measured.set(key, leg.distanceKm);
+        const depart = from === undefined ? opts.startSocPct
+          : opts.targetSoc !== undefined ? Math.max(opts.targetSoc, opts.minArrivalSocPct)
+            : opts.absoluteMaxSocPct;
+        if (isNews && !legFeasible(leg.distanceKm, depart, opts, vehicle)) short ??= leg;
+        from = leg.stationId ?? undefined;
+      }
+      // finalize() still judges the last word on energy for every leg.
+      if (!short || pass >= MAX_ROAD_PASSES) return { chosen, certifiedRoute, passWarnings };
+    }
+  };
+
+  let settled: Awaited<ReturnType<typeof settleStops>>;
+  let settledOpts = opts;
   try {
-    certifiedRoute = await certifySelectedRouteLegs(deps.router, route, origin, destination,
-      opts.via, chosen.map((c) => ({ stationId: c.cand.candidate.stationId,
-        label: c.cand.view.name, coords: { lat: c.cand.candidate.lat, lon: c.cand.candidate.lon },
-        chainageKm: c.cand.candidate.chainageKm })), hooks.signal);
+    settled = await settleStops(opts);
   } catch (err) {
-    if (isAbortLike(err)) throw err;
-    throw new PlanningError(
-      `The selected stop sequence failed actual road certification: ${
-        err instanceof Error ? err.message : String(err)}`,
-      'not_determined', 'route-leg',
-    );
+    // The usual ceiling spares the slow last few percent. When the trip needs
+    // them to exist at all, use them, unless the caller set a ceiling.
+    const canTopUp = opts.targetSoc === undefined && opts.absoluteMaxSocPct === DEFAULT_PLAN_OPTIONS.absoluteMaxSocPct;
+    if (!canTopUp || !(err instanceof PlanningError) || err.code !== 'infeasible') throw err;
+    settledOpts = { ...opts, absoluteMaxSocPct: 100 };
+    settled = await settleStops(settledOpts);
   }
+  const { chosen, certifiedRoute } = settled;
+  warnings.push(...settled.passWarnings);
   const routedByStation = new Map(certifiedRoute.legs
     .filter((leg) => leg.stationId !== null)
     .map((leg) => [leg.stationId as number, leg]));
@@ -1262,8 +1347,8 @@ async function planCore(
     const leg = routedByStation.get(c.cand.candidate.stationId);
     if (leg) { c.legKm = leg.distanceKm; c.routedLeg = leg; }
   }
-  const stops = finalize(chosen, totalKm, route, opts, vehicle, warnings, certifiedRoute);
-  const totals = computeTotals(stops, totalKm, route, opts, vehicle, certifiedRoute);
+  const stops = finalize(chosen, totalKm, route, settledOpts, vehicle, warnings, certifiedRoute);
+  const totals = computeTotals(stops, totalKm, route, settledOpts, vehicle, certifiedRoute);
 
   const status: PlanStatus = corridor.failedSamples.length > 0 || unknownCandidates.size > 0 ? 'degraded' : 'ok';
   const plan: TripPlan = {
@@ -1351,9 +1436,11 @@ function chooseNextStop(
   opts: ResolvedPlanOptions,
   vehicle: VehicleConfig,
   warnings: string[],
+  measured?: MeasuredLegs,
 ): ChosenStop | null {
   const hop = (c: Candidate): { cand: Candidate; legKm: number } | null => {
-    const legKm = legKmBetween(cursor, c.candidate.chainageKm, c.candidate.offRouteKm);
+    const legKm = legKmBetween(cursor, c.candidate.chainageKm, c.candidate.offRouteKm,
+      measured, c.candidate.stationId);
     if (legKm > opts.maxLegKm || legKm <= 1) return null;
     if (cursor.isOrigin) {
       // cannot charge before the first stop
@@ -1468,12 +1555,16 @@ export function finalize(
           (chosen[i + 1] as ChosenStop).cand.candidate.offRouteKm
         : certified?.legs.at(-1)?.distanceKm ??
           totalKm - cur.cand.candidate.chainageKm + cur.cand.candidate.offRouteKm);
-    const neededSoc = socRequiredUncapped(nextLegKm, opts.minArrivalSocPct + 2, vehicle);
+    // Two points of comfort on top of the reserve, when the battery has room
+    // for them; the reserve itself is what decides whether a leg is possible,
+    // exactly as it does when the stops are chosen.
+    const comfortSoc = socRequiredUncapped(nextLegKm, opts.minArrivalSocPct + 2, vehicle);
+    const mustSoc = socRequiredUncapped(nextLegKm, opts.minArrivalSocPct, vehicle);
 
     let leaveSoc: number;
     if (opts.targetSoc !== undefined) {
       const leave = Math.max(arriveSocPct, opts.targetSoc);
-      if (neededSoc > leave + 1e-6) {
+      if (mustSoc > leave + 1e-6) {
         throw new PlanningError(
           `Charging to ${opts.targetSoc}% at "${cur.cand.view.name}" cannot cover the next leg with the requested reserve; the planned departure target is not sufficient.`,
           'not_determined',
@@ -1484,15 +1575,18 @@ export function finalize(
       }
       leaveSoc = leave;
     } else {
-      if (neededSoc > Math.min(opts.absoluteMaxSocPct, 100) + 1e-6) {
-        const message = `The leg leaving "${cur.cand.view.name}" is ${nextLegKm.toFixed(0)} km; even a full charge cannot cover it safely.`;
+      const ceiling = Math.min(opts.absoluteMaxSocPct, 100);
+      if (mustSoc > ceiling + 1e-6) {
+        const message = `The leg leaving "${cur.cand.view.name}" is ${nextLegKm.toFixed(0)} km. ` +
+          `Leaving with ${ceiling}% would not get this car there with ${opts.minArrivalSocPct}% to spare.`;
         throw certified
           ? new PlanningError(message, 'not_determined', 'route-leg')
           : new PlanningError(message);
       }
+      const neededSoc = Math.min(ceiling, comfortSoc);
       leaveSoc = Math.max(arriveSocPct, Math.min(opts.maxSocPerStopPct, neededSoc));
       if (neededSoc > opts.maxSocPerStopPct && neededSoc > arriveSocPct) {
-        leaveSoc = Math.min(opts.absoluteMaxSocPct, neededSoc);
+        leaveSoc = neededSoc;
         warnings.push(
           `Charging "${cur.cand.view.name}" to ${Math.round(leaveSoc)}% (above the usual ${opts.maxSocPerStopPct}%) to cover a long leg.`,
         );
