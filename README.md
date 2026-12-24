@@ -47,7 +47,7 @@ the limits on the hosted one. free vercel plan, so every plan has to finish in 3
 
 how it's built. typescript. planning lives in packages/core, it talks to the statiq charger api through a cloudflare worker, gets the road route from osrm and turns place names into coordinates with photon. it scans a corridor along the route for chargers, works out the battery for every leg, picks stops that actually get you there, and if it can't prove a plan works it says so instead of guessing. when one road route can't be charged it doesn't stop there, it moves on to the next route osrm offered and tells you which ones it dropped and why. both modes do that, and ai mode only ever tries one alternative so a fallback can't double your model spend more than once. apps/server is the api on hono, apps/web is the site drawn with maplibre and openfreemap data, repainted as pixel art on every refresh, apps/mcp is the mcp server. the hosted version bundles the server into one file with esbuild and runs it as a vercel function, site served next to it. charger data is always fetched live, only a count of chargers seen is ever stored, never station data, and the logs never contain tokens, coordinates or your route.
 
-the docs folder has the deep dives: what a plan costs in requests, the trip briefing and export, editing saved routes, the charger evidence panel, comparing two saved trips.
+the docs folder has the long explanations: what a plan costs in requests, the trip briefing and export, editing saved routes, the charger evidence panel, comparing two saved trips.
 
 testing.
 
