@@ -131,8 +131,9 @@ export function validateAiChoice(
     return fail(`The ${Math.round(finalLegKm)} km final leg exceeds the safe running range.`);
   }
     const departFrom = seq.length > 0 ? soc : opts.startSocPct;
-    const arrivalPromise = seq.length > 0 ? opts.minArrivalSocPct + 2 : opts.minArrivalSocPct;
-    const required = socRequiredUncapped(finalLegKm, arrivalPromise, vehicle);
+    // The reserve decides whether the trip is possible, as in finalize(); the
+    // two points of comfort above it are charged only when there is room.
+    const required = socRequiredUncapped(finalLegKm, opts.minArrivalSocPct, vehicle);
     if (departFrom > 100 + 1e-6 || required > departFrom + 1e-6) {
       return fail('The destination is not reachable even after charging at the last stop.');
     }

@@ -179,6 +179,10 @@ export interface StationFact {
   chargers: ChargerFact[];
   selectedCharger: PlanSelectedCharger | null;
   hours: string | null;
+  /** Null when the station lists none: unlisted is unknown, not absent. */
+  amenities: string[] | null;
+  rating: number | null;
+  reviewCount: number | null;
   reliability: null;
   reliabilityNote: string;
   unknowns: string[];
@@ -217,6 +221,11 @@ export function factsFromHydrated(
   if (pricePerKwh == null) unknowns.push('selected tariff');
   if (chargers.length === 0) unknowns.push('chargers');
 
+  const amenities = (view.amenities ?? []).map((a) => a.trim().slice(0, 40)).filter(Boolean).slice(0, 12);
+  const rating = positive(view.rating);
+  if (amenities.length === 0) unknowns.push('amenities');
+  if (rating == null) unknowns.push('rating');
+
   unknowns.push('reliability');
   return {
     stationId: candidate.candidate.stationId,
@@ -225,6 +234,8 @@ export function factsFromHydrated(
     usableCcs2Count: summary.usable, hasUsableCcs2: summary.isUsable,
     chargers, selectedCharger: selected,
     hours: view.hours ?? view.openText ?? null,
+    amenities: amenities.length > 0 ? amenities : null,
+    rating, reviewCount: rating == null ? null : nonNegative(view.reviewCount),
     reliability: null,
     reliabilityNote: 'No verified reliability score is available.',
     unknowns,

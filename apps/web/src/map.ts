@@ -34,7 +34,7 @@ const phone = (): boolean => window.innerWidth <= PHONE;
 
 /** All of India, whatever the shape of the window. */
 function home(): { center: [number, number]; zoom: number } {
-  const h = window.innerHeight - (phone() ? 420 : 330);
+  const h = window.innerHeight - (phone() ? 460 : 330);
   return phone()
     ? { center: [79, 24.6], zoom: 3.5 }
     : { center: [81.5, 22.3], zoom: Math.max(3.6, Math.log2(h / (0.0816 * 512)) + 0.02) };

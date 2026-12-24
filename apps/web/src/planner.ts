@@ -131,11 +131,11 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
       aiSettings.applyHealth(h);
       aiServerKey = h.ai === true;
       if (h.ai || h.aiByok) {
-        aiBox.classList.remove('hidden');
+        aiOpen.classList.remove('hidden');
       }
       // Thorough search needs a live corridor; synthetic mode has nothing to check.
       thoroughButton.classList.toggle('hidden', h.mock);
-      extrasOpen.classList.toggle('hidden', h.mock && !h.ai && !h.aiByok);
+      extrasOpen.classList.toggle('hidden', h.mock);
     })
     .catch(() => {
       offline.classList.remove('hidden');
@@ -292,14 +292,19 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
     <h2>more ways to plan</h2><button type="button" class="x" aria-label="Close more ways to plan">x</button></div>`);
   extras.querySelector('.x')?.addEventListener('click', () => closePanel(true));
   extrasOpen.addEventListener('click', () => togglePanel(extras, extrasOpen));
-  const thoroughBox = el('<div class="thorough-box"></div>');
+  const thoroughBox = el('<div class="thorough-box"><p>checks every single charger near your road, live. slower, but nothing gets missed.</p></div>');
   thoroughBox.appendChild(thoroughButton);
   extras.appendChild(thoroughBox);
-  actions.appendChild(extrasOpen);
+  // AI planning stands right by go!, with its own paper.
+  const aiOpen = el('<button type="button" class="ai-open hidden" aria-expanded="false" aria-controls="ai-panel">plan with ai</button>') as HTMLButtonElement;
+  const aiPanel = el(`<div id="ai-panel" class="paper extras" aria-label="Plan with AI">
+    <h2>plan with ai</h2><button type="button" class="x" aria-label="Close plan with AI">x</button></div>`);
+  aiPanel.querySelector('.x')?.addEventListener('click', () => closePanel(true));
+  actions.append(aiOpen, extrasOpen);
   thoroughButton.addEventListener('click', () => {
     form.dispatchEvent(new CustomEvent('ai-plan', { detail: { engine: 'planner' } }));
   });
-  form.append(actions, extras);
+  form.append(actions, extras, aiPanel);
   const planLabel = planButton.querySelector('.go-label') as HTMLElement;
   const planSpinner = planButton.querySelector('.spinner') as HTMLElement;
 
@@ -379,24 +384,25 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
 
   // AI planning (hidden unless the server has an AI provider configured).
   const aiBox = el(`
-    <div class="ai-box hidden">
-      <div class="ai-box-head">
-        <span class="ai-spark" aria-hidden="true"></span>
-        <span class="ai-box-title">AI planning</span>
-      </div>
+    <div class="ai-box">
+      <p>tell it what you like and it picks your stops. your car, range and battery come along by themselves.</p>
       <label for="ai-request" class="search-label">Custom instructions for the AI (optional)</label>
-      <textarea class="textarea" id="ai-request" rows="3" maxlength="2000" placeholder="e.g. Prefer stops with cafes and clean washrooms, avoid single-plug stations, I like 30-minute breaks"></textarea>
-      <p class="hint ai-instructions-hint" data-ai-instructions-saved>Saved on this device and sent with each AI plan.</p>
-      ${aiSettingsMarkup()}
+      <textarea class="textarea" id="ai-request" rows="3" maxlength="2000" placeholder="e.g. skip places with only one charger, nothing over ₹25 a unit, 4 stars and up"></textarea>
+      <p class="hint ai-instructions-hint" data-ai-instructions-saved>Saved on this device and sent with each AI plan. Cafes and washrooms: only a few stations list them, so the AI often cannot tell.</p>
       <label for="ai-max-charger-kw" class="search-label">Maximum charger power (kW, optional)</label>
       <input class="input" id="ai-max-charger-kw" data-ai-max-charger-kw type="number" min="1" step="1" inputmode="numeric" placeholder="No limit" aria-describedby="ai-cap-hint" />
       <p class="hint" id="ai-cap-hint">Blank means no cap. A value is an enforced hard ceiling: only certified chargers at or below it are eligible.</p>
+      ${aiSettingsMarkup()}
       <button type="button" class="btn btn-ghost" data-variant="outline" data-ai-plan>Plan with AI</button>
       <p class="hint">The AI picks from the same live candidates and every choice is validated against the configured leg ceiling and charge/reserve feasibility.</p>
     </div>
   `);
-  extras.appendChild(aiBox);
+  aiPanel.appendChild(aiBox);
   const aiSettings = wireAiSettings(aiBox);
+  aiOpen.addEventListener('click', () => {
+    togglePanel(aiPanel, aiOpen);
+    void aiSettings.openIfKeyMissing();
+  });
   let aiServerKey = false;
   aiBox.querySelector('[data-ai-plan]')?.addEventListener('click', () => {
     form.dispatchEvent(new CustomEvent('ai-plan'));
@@ -421,7 +427,7 @@ export function renderPlanner(root: HTMLElement, map: maplibregl.Map): PlannerCo
   };
   const backTo = (button: HTMLElement | null | undefined): void => {
     if (!button) return;
-    (onScreen(button) ? button : extrasOpen).focus({ preventScroll: true });
+    (onScreen(button) ? button : aiPanel.contains(button) ? aiOpen : extrasOpen).focus({ preventScroll: true });
   };
   const setActionsBusy = (busy: boolean): void => {
     planButton.disabled = busy;

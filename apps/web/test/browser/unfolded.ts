@@ -31,9 +31,14 @@ export async function emptyWorld(page: Page): Promise<void> {
   }));
 }
 
-/** Opens "more ways to plan": Thorough search and AI planning. */
-export async function openExtras(page: Page): Promise<void> {
-  const button = page.locator('.extras-open');
+/** Opens "more ways to plan": Thorough search. */
+export const openExtras = (page: Page): Promise<void> => openPaper(page, '.extras-open');
+
+/** Opens "plan with ai", the button by go!. */
+export const openAi = (page: Page): Promise<void> => openPaper(page, '.ai-open');
+
+async function openPaper(page: Page, opener: string): Promise<void> {
+  const button = page.locator(opener);
   const change = page.locator('.plan-results [data-change]');
   if (await change.isVisible() && !(await button.isVisible())) await change.click();
   await expect(button).toBeVisible();

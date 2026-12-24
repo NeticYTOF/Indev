@@ -3,7 +3,7 @@
  * cancel confirmation, failed cancel, and restart loss. Fixtures serve
  * sequential statuses over the job endpoints; no sync AI shortcut.
  */
-import { emptyWorld, expect, openExtras, test, type Page } from './unfolded.js';
+import { emptyWorld, expect, openAi, test, type Page } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const origin = { label: 'Delhi', lat: 28.6139, lon: 77.209 };
@@ -58,7 +58,7 @@ async function submitAi(page: Page) {
     await page.getByRole('combobox', { name, exact: true }).fill(query!);
     await page.locator('.suggestions:not(.hidden) .suggestion-item').first().click();
   }
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
 }
 

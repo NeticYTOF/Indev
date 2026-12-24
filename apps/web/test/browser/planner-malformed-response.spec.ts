@@ -1,4 +1,4 @@
-import { changeTrip, openExtras, emptyWorld, expect, test, type Page } from './unfolded.js';
+import { changeTrip, openAi, emptyWorld, expect, test, type Page } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const origin = { label: 'Malformed origin', lat: 28, lon: 77 };
@@ -38,7 +38,7 @@ async function localMapStyle(page: import('@playwright/test').Page) {
 
 /** Starts a run from wherever the page is: signs, or a trip already on the road. */
 async function press(page: Page, mode: 'plan' | 'ai'): Promise<void> {
-  if (mode === 'ai') await openExtras(page);
+  if (mode === 'ai') await openAi(page);
   else if (!(await page.locator('.planner-go').isVisible())) await changeTrip(page);
   await page.locator(mode === 'plan' ? '.planner-go' : '[data-ai-plan]').click();
 }
@@ -126,7 +126,7 @@ for (const mode of ['plan', 'ai'] as const) {
     await expect(page.locator('.error-box')).toContainText('The planner could not finish this run');
     await expect(page.locator('.error-box')).not.toContainText('malformed');
     await expect(button).toBeEnabled();
-    await expect(mode === 'plan' ? button : page.locator('.extras-open')).toBeFocused();
+    await expect(mode === 'plan' ? button : page.locator('.ai-open')).toBeFocused();
     await press(page, mode);
     await expect(page.locator('.pin-origin')).toHaveCount(1);
     await expect(page.locator('.plan-results')).toBeVisible();

@@ -59,7 +59,7 @@ describe('planning failure reveal (keyboard reach + context restore)', () => {
     expect(nonScrollingRestores).toHaveLength(2);
     // The one helper both paths share restores without scrolling, and falls
     // back to the folded extras' opener when the button itself is put away.
-    expect(plannerSrc).toContain('(onScreen(button) ? button : extrasOpen).focus({ preventScroll: true });');
+    expect(plannerSrc).toContain('(onScreen(button) ? button : aiPanel.contains(button) ? aiOpen : extrasOpen).focus({ preventScroll: true });');
     expect(plannerSrc).not.toContain('focusOnSettle?.focus();');
   });
 });

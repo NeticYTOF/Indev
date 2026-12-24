@@ -231,12 +231,18 @@ button.suggestion-item:hover, .suggestion-item.active { background: var(--bolt);
 @keyframes march { to { background-position: 16px 0; } }
 .extras-open { position: absolute; right: 32px; bottom: 232px; padding: 4px 10px 7px; min-height: 36px; background: var(--cream); font: 400 24px/1 var(--px); clip-path: var(--nick); }
 .extras-open:hover { background: var(--bolt); }
+.ai-open { position: absolute; right: 32px; bottom: 228px; width: 190px; padding: 6px 10px 11px; min-height: 44px; background: var(--green); color: #fff; font: 400 32px/1 var(--px); clip-path: var(--step); white-space: nowrap; }
+.ai-open:hover, .ai-open[aria-expanded='true'] { background: var(--cream); color: var(--ink); }
+.ai-open:active { translate: 0 4px; }
+.ai-open:focus-visible { outline-offset: -8px; }
+.ai-open:not(.hidden) + .extras-open { right: 234px; }
 .back-to-trip { display: none; position: absolute; left: 32px; bottom: 236px; }
 #planner-panel.is-editing:has(> .plan-results) .back-to-trip { display: block; }
 .extras { left: auto; right: 32px; translate: none; width: 460px; }
 .extras h2 { margin-bottom: 14px; }
-.ai-box { display: grid; gap: 10px; margin-top: 16px; }
-.ai-box-title { font: 400 30px/1 var(--px); }
+.ai-box, .thorough-box { display: grid; gap: 10px; }
+.ai-box [data-ai-plan] { background: var(--bolt); font: 400 34px/1 var(--px); padding: 10px 16px 15px; }
+.ai-box [data-ai-plan]:hover { background: #ffe98f; }
 .ai-box label { font-weight: 600; }
 .ai-settings { padding: 10px 12px; background: var(--paper-2); }
 .ai-key-pill { margin-left: 8px; padding: 2px 8px; background: #fff; font-size: 14px; }
@@ -576,10 +582,12 @@ body.comparing-trips .plan-results { position: fixed; pointer-events: auto; z-in
   .planner-swap { left: 169px; }
   .soc-row { right: 160px; width: 150px; }
   .planner-go { right: 16px; width: 130px; }
+  .ai-open { right: 16px; width: 130px; font-size: 26px; padding-inline: 4px; }
+  .extras-open, .ai-open:not(.hidden) + .extras-open { right: 16px; bottom: 280px; }
   .soc-mood { display: none; }
 }
 @media (max-width: 760px) {
-  :root { --scene: 420px; }
+  :root { --scene: 460px; }
   .brand { left: 16px; top: calc(10px + var(--safe-t)); }
   .brand h1 { font-size: 68px; }
   .brand p { display: none; }
@@ -612,7 +620,8 @@ body.comparing-trips .plan-results { position: fixed; pointer-events: auto; z-in
   .stepper-btn { opacity: 1; width: 36px; }
   .soc-mood { display: none; }
   .planner-go { right: 16px; top: 134px; bottom: auto; width: 128px; height: 90px; font-size: 60px; }
-  .extras-open { right: auto; left: 16px; bottom: 92px; font-size: 20px; min-height: 32px; z-index: 1; }
+  .ai-open { right: 16px; top: 234px; bottom: auto; width: 128px; font-size: 26px; min-height: 40px; padding-inline: 4px; }
+  .extras-open, .ai-open:not(.hidden) + .extras-open { right: auto; left: 16px; bottom: 92px; font-size: 20px; min-height: 32px; z-index: 1; }
   .back-to-trip { left: 16px; bottom: calc(100% + 12px); }
   .garage, .extras { left: 8px; right: 8px; bottom: 8px; width: auto; translate: none; max-height: calc(100dvh - 90px); }
   .garage-tiles { grid-template-columns: repeat(3, 1fr); }
@@ -690,7 +699,8 @@ body.comparing-trips .plan-results { position: fixed; pointer-events: auto; z-in
   .soc-gauge { height: 36px; margin: 6px 10px 0 0; }
   .vehicle-row { left: 50%; bottom: 8px; }
   .car-hit { top: 100px; }
-  .extras-open { left: 16px; right: auto; bottom: 12px; font-size: 20px; min-height: 32px; z-index: 1; }
+  .ai-open { right: 16px; top: 100px; bottom: auto; width: 116px; font-size: 24px; min-height: 36px; padding: 4px 4px 8px; }
+  .extras-open, .ai-open:not(.hidden) + .extras-open { left: 16px; right: auto; bottom: 12px; font-size: 20px; min-height: 32px; z-index: 1; }
   .back-to-trip { left: 16px; bottom: calc(100% + 8px); }
   .is-open > .picker { position: fixed; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: calc(100dvh - 16px); padding: 14px 16px; overflow: auto; }
   .picker h2 { font-size: 30px; margin-bottom: 6px; }

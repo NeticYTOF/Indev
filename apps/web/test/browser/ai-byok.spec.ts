@@ -2,7 +2,7 @@
  * Bring-your-own-key AI: the key is entered in the site, stored encrypted on
  * this device only, and sent only as a header on AI planning requests.
  */
-import { emptyWorld, expect, openExtras, test, type Page, type Request } from './unfolded.js';
+import { emptyWorld, expect, openAi, openExtras, test, type Page, type Request } from './unfolded.js';
 
 const KEY = 'sk-device-browser-9f8e7d6c5b';
 const origin = { label: 'Delhi', lat: 28.6139, lon: 77.209 };
@@ -70,7 +70,7 @@ async function pickPlaces(page: Page) {
 }
 
 async function saveKey(page: Page) {
-  await openExtras(page);
+  await openAi(page);
   const settings = page.locator('[data-ai-settings]');
   if (!(await settings.evaluate((d) => (d as HTMLDetailsElement).open))) {
     await settings.locator('summary').click();
@@ -84,11 +84,30 @@ test('AI planning without a key asks for one and sends nothing', async ({ page }
   const started = await wired(page);
   await page.goto('/');
   await pickPlaces(page);
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.error-box')).toContainText('Add your AI API key in AI settings first');
   await expect(page.locator('#ai-key')).toBeFocused();
   expect(started).toHaveLength(0);
+});
+
+test('plan with ai stands by go! and asks for a key on the first visit only', async ({ page }) => {
+  await wired(page);
+  await page.goto('/');
+  const go = await page.locator('.planner-go').boundingBox();
+  const ai = await page.locator('.ai-open').boundingBox();
+  expect(Math.abs((ai!.x + ai!.width) - (go!.x + go!.width))).toBeLessThan(2);
+  await openAi(page);
+  await expect(page.locator('#ai-key')).toBeVisible();
+  await expect(page.locator('#ai-request')).toBeVisible();
+  await saveKey(page);
+  await page.reload();
+  await expect(page.locator('[data-ai-key-pill]')).toHaveText('Key saved');
+  await openAi(page);
+  await expect(page.locator('#ai-request')).toBeVisible();
+  await expect(page.locator('#ai-key')).toBeHidden();
+  await page.getByRole('button', { name: 'Close plan with AI' }).click();
+  await expect(page.locator('.ai-open')).toBeFocused();
 });
 
 test('a saved key is encrypted at rest, survives reload, and is sent only as headers', async ({ page }) => {
@@ -135,14 +154,14 @@ test('a saved key is encrypted at rest, survives reload, and is sent only as hea
 
   await page.reload();
   await expect(page.locator('[data-ai-key-status]')).toContainText('Key saved on this device');
-  await openExtras(page);
+  await openAi(page);
   await page.locator('[data-ai-settings] summary').click();
   await page.locator('#ai-provider').selectOption('groq');
   await page.locator('#ai-model').fill('llama-3.1-8b-instant');
   await page.locator('#ai-model').blur();
   await page.locator('#ai-request').fill('Prefer stops with cafes');
   await pickPlaces(page);
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible({ timeout: 15_000 });
   expect(started).toHaveLength(1);
@@ -172,7 +191,7 @@ test('rules-only runs never send the key; instructions persist; key can be remov
   expect(started[0]!.headers['x-indeev-ai-key']).toBeUndefined();
   await expect(page.locator('.plan-results')).toBeVisible({ timeout: 15_000 });
 
-  await openExtras(page);
+  await openAi(page);
   await page.locator('[data-ai-settings] summary').click();
   await page.getByRole('button', { name: 'Remove key' }).click();
   await expect(page.locator('[data-ai-key-status]')).toContainText('Key removed from this device');
@@ -185,7 +204,7 @@ test('with a server key, AI runs without a device key and sends no key header', 
   await page.goto('/');
   await expect(page.locator('[data-ai-key-pill]')).toHaveText('Server key');
   await pickPlaces(page);
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect.poll(() => started.length).toBe(1);
   expect(started[0]!.headers['x-indeev-ai-key']).toBeUndefined();

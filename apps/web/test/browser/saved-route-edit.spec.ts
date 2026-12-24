@@ -1,4 +1,4 @@
-import { changeTrip, openExtras, expect, test } from './unfolded.js';
+import { changeTrip, openAi, expect, test } from './unfolded.js';
 import { installAiJobRoutes } from './job-routes.js';
 
 const SAVED_ORIGIN = { label: 'Delhi — saved exact', lat: 28.6139, lon: 77.209 };
@@ -211,14 +211,14 @@ test('AI replan is refused while a deferred saved catalog is still loading', asy
   await page.locator('#trips-button').click();
   await page.getByRole('button', { name: 'Edit route', exact: true }).click();
 
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.error-box')).toContainText('Waiting for the saved vehicle selection');
   expect(counters.ai).toBe(0);
   expect(counters.plan).toBe(0);
   releaseVehicles();
   await expect(page.locator('input[data-real-world]')).toHaveValue('300');
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible();
   expect(counters.ai).toBe(1);
@@ -349,7 +349,7 @@ test('AI replan after editing is manual and uses the saved exact coordinates', a
   await page.locator('#trips-button').click();
   await page.getByRole('button', { name: 'Edit route', exact: true }).click();
 
-  await openExtras(page);
+  await openAi(page);
   await page.getByRole('button', { name: 'Plan with AI', exact: true }).click();
   await expect(page.locator('.plan-results')).toBeVisible();
   expect(counters.ai).toBe(1);

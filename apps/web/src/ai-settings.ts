@@ -117,6 +117,8 @@ export interface AiSettingsController {
   hasDeviceKey(): Promise<boolean>;
   /** Open the settings and focus the key field (used when a key is missing). */
   revealKeyField(): void;
+  /** First visit: without any key the settings are the next step, so unfold them. */
+  openIfKeyMissing(): Promise<void>;
 }
 
 export function wireAiSettings(box: HTMLElement): AiSettingsController {
@@ -249,6 +251,9 @@ export function wireAiSettings(box: HTMLElement): AiSettingsController {
       };
     },
     hasDeviceKey: () => hasSecret(SECRET_NAME),
+    async openIfKeyMissing() {
+      if (!serverKey && !(await hasSecret(SECRET_NAME))) details.open = true;
+    },
     revealKeyField() {
       details.open = true;
       keyInput.focus({ preventScroll: false });
